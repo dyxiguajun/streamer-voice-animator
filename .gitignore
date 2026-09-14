@@ -1,0 +1,47 @@
+# Dependencies and generated output
+node_modules/
+.pnpm-store/
+output/
+release/
+.build-artifacts/
+dist/
+coverage/
+*.log
+
+# Local operating-system and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+android/local.properties
+android/keystore.properties
+android/signing/
+*.jks
+*.keystore
+*.p12
+*.pem
+
+# Android caches and generated files
+android/.gradle/
+android/build/
+android/app/build/
+
+# Keep the four active root-level poses, but never commit archived character
+# sets or category subdirectories.
+input/*
+!input/README.md
+!input/Eye-c-Mouth-c.PNG
+!input/Eye-c-Mouth-o.PNG
+!input/Eye-o-Mouth-c.PNG
+!input/Eye-o-Mouth-o.PNG
+
+# App icons are derived from the user's character artwork.
+build/icon.png
+build/icon.icns
+build/icon.ico

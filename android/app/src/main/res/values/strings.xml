@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Streamer Voice Animator</string>
+    <string name="microphone_permission">需要麦克风权限来检测音量并驱动嘴型。</string>
+</resources>

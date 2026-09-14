@@ -1,0 +1,115 @@
+import java.util.Properties
+
+plugins {
+    id 'com.android.application'
+}
+
+def generatedAvatarRes = layout.buildDirectory.dir('generated/avatarResources')
+def generatedVocabularyAssets = layout.buildDirectory.dir('generated/vocabularyAssets')
+def sherpaAarPath = System.getenv('SVA_SHERPA_AAR')
+def kotlinStdlibPath = System.getenv('SVA_KOTLIN_STDLIB')
+def offlineSpeechAssetsPath = System.getenv('SVA_ANDROID_OFFLINE_ASSETS')
+def signingPropertiesFile = rootProject.file('keystore.properties')
+def signingProperties = new Properties()
+if (signingPropertiesFile.exists()) {
+    signingPropertiesFile.withInputStream { signingProperties.load(it) }
+}
+
+android {
+    namespace 'com.xglab.streamervoiceanimator'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.xglab.streamervoiceanimator'
+        minSdk 26
+        targetSdk 35
+        versionCode 23
+        versionName '1.6.3'
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
+        }
+    }
+
+    sourceSets {
+        main.res.srcDir generatedAvatarRes
+        main.assets.srcDir generatedVocabularyAssets
+        if (offlineSpeechAssetsPath != null && !offlineSpeechAssetsPath.isBlank()) {
+            main.assets.srcDir offlineSpeechAssetsPath
+        }
+    }
+
+    signingConfigs {
+        release {
+            if (signingPropertiesFile.exists()) {
+                storeFile rootProject.file(signingProperties['storeFile'])
+                storePassword signingProperties['storePassword']
+                keyAlias signingProperties['keyAlias']
+                keyPassword signingProperties['keyPassword']
+                storeType signingProperties.getProperty('storeType', 'PKCS12')
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-debug'
+        }
+        release {
+            minifyEnabled false
+            shrinkResources false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    androidResources {
+        noCompress += ['onnx']
+    }
+}
+
+dependencies {
+    if (sherpaAarPath == null || sherpaAarPath.isBlank()) {
+        throw new GradleException('Missing SVA_SHERPA_AAR. Use build-tools/构建Android.command to build Android.')
+    }
+    if (kotlinStdlibPath == null || kotlinStdlibPath.isBlank()) {
+        throw new GradleException('Missing SVA_KOTLIN_STDLIB. Use build-tools/构建Android.command to build Android.')
+    }
+    implementation files(sherpaAarPath)
+    implementation files(kotlinStdlibPath)
+}
+
+def syncAvatarImages = tasks.register('syncAvatarImages', Copy) {
+    from('../../input')
+    into(generatedAvatarRes.map { it.dir('drawable-nodpi') })
+    include('Eye-o-Mouth-c.PNG', 'Eye-o-Mouth-o.PNG', 'Eye-c-Mouth-c.PNG', 'Eye-c-Mouth-o.PNG')
+    rename('Eye-o-Mouth-c.PNG', 'eye_o_mouth_c.png')
+    rename('Eye-o-Mouth-o.PNG', 'eye_o_mouth_o.png')
+    rename('Eye-c-Mouth-c.PNG', 'eye_c_mouth_c.png')
+    rename('Eye-c-Mouth-o.PNG', 'eye_c_mouth_o.png')
+}
+
+def syncAppIcon = tasks.register('syncAppIcon', Copy) {
+    from('../../build/icon.png')
+    into(generatedAvatarRes.map { it.dir('drawable-nodpi') })
+    rename('icon.png', 'app_icon.png')
+}
+
+def syncSensitiveVocabulary = tasks.register('syncSensitiveVocabulary', Copy) {
+    from('../../Sensitive-Vocabulary.txt')
+    into(generatedVocabularyAssets)
+    rename('Sensitive-Vocabulary.txt', 'sensitive_vocabulary.txt')
+}
+
+tasks.named('preBuild').configure {
+    dependsOn(syncAvatarImages, syncAppIcon, syncSensitiveVocabulary)
+    doFirst {
+        if (!signingPropertiesFile.exists() && gradle.startParameter.taskNames.any { it.toLowerCase().contains('release') }) {
+            throw new GradleException('Missing android/keystore.properties. Copy keystore.properties.example and fill in your own signing configuration.')
+        }
+    }
+}

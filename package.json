@@ -1,0 +1,79 @@
+{
+  "name": "streamer-voice-animator",
+  "version": "1.6.3",
+  "description": "A lightweight microphone-reactive PNG avatar for macOS, Windows, and Android.",
+  "main": "src/main.cjs",
+  "author": "XG_LarryChancen",
+  "license": "MIT",
+  "private": true,
+  "homepage": "https://github.com/dyxiguajun/streamer-voice-animator#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dyxiguajun/streamer-voice-animator.git"
+  },
+  "bugs": {
+    "url": "https://github.com/dyxiguajun/streamer-voice-animator/issues"
+  },
+  "packageManager": "pnpm@11.19.0",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/*.test.mjs",
+    "build": "zsh build-tools/构建全部.command",
+    "build:raw": "electron-builder --mac --win --publish never",
+    "build:mac": "electron-builder --mac --publish never",
+    "build:win": "electron-builder --win --publish never",
+    "build:android": "zsh build-tools/构建Android.command"
+  },
+  "devDependencies": {
+    "electron": "^37.2.6",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.streamervoice.animator",
+    "productName": "Streamer Voice Animator",
+    "asar": true,
+    "directories": {
+      "output": ".build-artifacts"
+    },
+    "files": [
+      "src/**/*",
+      "input/**/*",
+      "Sensitive-Vocabulary.txt",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.entertainment",
+      "icon": "build/icon.icns",
+      "target": [
+        "dmg"
+      ],
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Streamer Voice Animator 需要麦克风音量来驱动角色开口、字幕和轻微震动。",
+        "NSAudioCaptureUsageDescription": "Streamer Voice Animator 需要系统音频来驱动角色开口和实时字幕。"
+      }
+    },
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  }
+}

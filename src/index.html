@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; img-src 'self' file: data: blob:; style-src 'self'; script-src 'self' sva:; worker-src 'self' sva: file: blob:; media-src 'self' blob:; connect-src 'self' sva: file: data: blob: https:;" />
+    <title>Streamer Voice Animator</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main id="stage" aria-label="直播虚拟形象舞台">
+      <div id="backgroundColorLayer" class="background-color-layer"></div>
+      <div id="backgroundImageLayer" class="background-image-layer"></div>
+      <nav id="windowControls" class="window-controls" aria-label="窗口控制" aria-hidden="true" inert>
+        <button id="quitButton" class="window-control quit-control" type="button" aria-label="退出" title="退出">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg>
+        </button>
+        <button id="maximizeButton" class="window-control maximize-control" type="button" aria-label="最大化或还原" title="最大化/还原">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 3.5h-4v4M12.5 3.5h4v4M7.5 16.5h-4v-4M12.5 16.5h4v-4" /></svg>
+        </button>
+        <button id="minimizeButton" class="window-control minimize-control" type="button" aria-label="最小化" title="最小化">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12" /></svg>
+        </button>
+      </nav>
+      <div id="characterAnchor" class="character-anchor">
+        <div id="characterShake" class="character-shake">
+          <img id="avatar" class="avatar" src="../input/Eye-o-Mouth-c.PNG" draggable="false" alt="直播虚拟形象，双击打开设置" />
+        </div>
+      </div>
+      <aside id="speechBubble" class="speech-bubble shape-dialogue" aria-live="polite" hidden>
+        <span id="bubbleSurface" class="bubble-surface" aria-hidden="true">
+          <svg class="bubble-tail" viewBox="0 0 36 32">
+            <path class="bubble-tail-fill" d="M1 0H35L8 31Z" />
+            <path class="bubble-tail-outline" d="M1 0L8 31L35 0" />
+          </svg>
+        </span>
+        <span class="speech-bubble-text-viewport">
+          <span id="speechBubbleText"></span>
+        </span>
+        <button id="bubbleAnchor" class="bubble-anchor" type="button" aria-label="拖动气泡锚点" tabindex="-1"></button>
+      </aside>
+    </main>
+
+    <dialog id="settingsDialog" class="settings-dialog">
+      <form id="settingsForm" method="dialog" novalidate>
+        <header class="settings-header">
+          <div>
+            <p class="eyebrow">AVATAR CONTROL</p>
+            <h1>形象设置</h1>
+          </div>
+          <div class="settings-header-actions">
+            <button id="cancelSettings" class="secondary-button" type="button">不保存</button>
+            <button id="saveSettings" class="primary-button" type="submit">保存</button>
+          </div>
+        </header>
+
+        <div class="settings-layout">
+          <div class="settings-controls-pane">
+        <section class="primary-settings" aria-label="主要设置">
+          <div class="setting-row">
+            <label for="talkThreshold">讲话触发阈值</label>
+            <input id="talkThreshold" name="talkThreshold" type="range" min="0" max="100" step="1" />
+            <output id="talkThresholdOutput" for="talkThreshold">12%</output>
+          </div>
+
+          <div class="setting-row microphone-row">
+            <div class="setting-label-stack">
+              <label class="switch-label" for="microphoneEnabled">
+                <span>输入</span>
+                <span class="switch">
+                  <input id="microphoneEnabled" name="microphoneEnabled" type="checkbox" />
+                  <span class="switch-track" aria-hidden="true"></span>
+                </span>
+              </label>
+              <button id="microphonePicker" class="text-button" type="button">选择输入设备</button>
+              <div id="microphoneMenu" class="device-menu" hidden></div>
+            </div>
+            <div class="meter" role="meter" aria-label="实时输入音量" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div id="microphoneLevel" class="meter-fill"></div>
+              <div id="thresholdMarker" class="threshold-marker"></div>
+            </div>
+            <output id="microphoneLevelOutput">0%</output>
+          </div>
+
+          <div class="setting-row">
+            <label for="inputGainDb">输入增益</label>
+            <input id="inputGainDb" name="inputGainDb" type="range" min="-15" max="15" step="1" />
+            <output id="inputGainDbOutput" for="inputGainDb">0 dB</output>
+          </div>
+
+          <div class="setting-row">
+            <label for="mouthSmoothing">采样间隔</label>
+            <input id="mouthSmoothing" name="mouthSmoothing" type="range" min="0" max="0.5" step="0.01" />
+            <output id="mouthSmoothingOutput" for="mouthSmoothing">0.15 秒</output>
+          </div>
+
+          <div class="setting-row">
+            <label for="characterScale">大小</label>
+            <input id="characterScale" name="characterScale" type="range" min="0" max="200" step="1" />
+            <output id="characterScaleOutput" for="characterScale">100%</output>
+          </div>
+
+          <div class="setting-row toggle-row">
+            <label for="shadowEnabled">角色阴影</label>
+            <label class="standalone-switch" for="shadowEnabled" aria-label="显示角色阴影">
+              <span class="switch">
+                <input id="shadowEnabled" name="shadowEnabled" type="checkbox" />
+                <span class="switch-track" aria-hidden="true"></span>
+              </span>
+            </label>
+            <output></output>
+          </div>
+
+          <div id="shadowControls" class="conditional-settings">
+            <div class="setting-row">
+              <label for="shadowOpacity">阴影不透明度</label>
+              <input id="shadowOpacity" name="shadowOpacity" type="range" min="0" max="100" step="1" />
+              <output id="shadowOpacityOutput" for="shadowOpacity">20%</output>
+            </div>
+            <div class="setting-row">
+              <label for="shadowBlur">阴影模糊度</label>
+              <input id="shadowBlur" name="shadowBlur" type="range" min="0" max="100" step="1" />
+              <output id="shadowBlurOutput" for="shadowBlur">50%</output>
+            </div>
+          </div>
+
+          <div class="setting-row toggle-row">
+            <label for="characterMirrored">角色镜像</label>
+            <label class="standalone-switch" for="characterMirrored" aria-label="镜像角色身体">
+              <span class="switch">
+                <input id="characterMirrored" name="characterMirrored" type="checkbox" />
+                <span class="switch-track" aria-hidden="true"></span>
+              </span>
+            </label>
+            <output></output>
+          </div>
+
+          <div class="setting-row toggle-row">
+            <label for="alwaysOnTop">窗口置顶</label>
+            <label class="standalone-switch" for="alwaysOnTop" aria-label="保持窗口置顶">
+              <span class="switch">
+                <input id="alwaysOnTop" name="alwaysOnTop" type="checkbox" />
+                <span class="switch-track" aria-hidden="true"></span>
+              </span>
+            </label>
+            <output></output>
+          </div>
+        </section>
+
+        <section class="background-card" aria-labelledby="backgroundHeading">
+          <div class="section-heading">
+            <div>
+              <h2 id="backgroundHeading">背景</h2>
+              <p>图片使用填充模式；透明背景为实验性功能。</p>
+            </div>
+            <div class="segmented-control" role="radiogroup" aria-label="背景类型">
+              <label><input type="radio" name="backgroundType" value="color" /><span>纯色</span></label>
+              <label><input type="radio" name="backgroundType" value="image" /><span>图片</span></label>
+              <label><input type="radio" name="backgroundType" value="transparent" /><span>透明</span></label>
+            </div>
+          </div>
+
+          <div id="colorControls" class="background-controls">
+            <label for="backgroundColor">背景颜色</label>
+            <div class="color-control">
+              <input id="backgroundColor" name="backgroundColor" type="color" />
+              <code id="backgroundColorValue">#43B7AE</code>
+            </div>
+          </div>
+
+          <div id="imageControls" class="background-controls" hidden>
+            <label>背景图片</label>
+            <div class="upload-control">
+              <button id="chooseBackground" class="secondary-button" type="button">上传图片</button>
+              <span id="backgroundImageName">尚未选择图片</span>
+            </div>
+            <label for="backgroundBlur">模糊度</label>
+            <input id="backgroundBlur" name="backgroundBlur" type="range" min="0" max="100" step="1" />
+            <output id="backgroundBlurOutput" for="backgroundBlur">0%</output>
+          </div>
+        </section>
+
+        <section class="bubble-card" aria-labelledby="bubbleHeading">
+          <div class="section-heading">
+            <div>
+              <h2 id="bubbleHeading">实时字幕气泡</h2>
+              <p>首次启用会下载并缓存本地 Whisper 模型，自动识别中文和英文。</p>
+            </div>
+            <label class="standalone-switch bubble-master-switch" for="bubbleEnabled">
+              <span class="switch">
+                <input id="bubbleEnabled" name="bubbleEnabled" type="checkbox" />
+                <span class="switch-track" aria-hidden="true"></span>
+              </span>
+              <span>启用</span>
+            </label>
+          </div>
+
+          <div id="bubbleControls" class="bubble-controls">
+            <label for="bubbleShape">形状</label>
+            <select id="bubbleShape" name="bubbleShape">
+              <option value="dialogue">对话气泡</option>
+              <option value="thought">思考云气泡</option>
+              <option value="rectangle">矩形气泡</option>
+              <option value="ellipse">椭圆气泡</option>
+              <option value="rounded">圆角矩形气泡</option>
+              <option value="explosion">爆炸气泡</option>
+              <option value="american">美式细长气泡</option>
+            </select>
+
+            <label for="bubbleStrokeColor">描边与不透明度</label>
+            <div class="bubble-color-row">
+              <input id="bubbleStrokeColor" name="bubbleStrokeColor" type="color" />
+              <input id="bubbleStrokeOpacity" name="bubbleStrokeOpacity" type="range" min="0" max="100" step="1" />
+              <output id="bubbleStrokeOpacityOutput" for="bubbleStrokeOpacity">100%</output>
+            </div>
+
+            <label for="bubbleBackgroundColor">背景与不透明度</label>
+            <div class="bubble-color-row">
+              <input id="bubbleBackgroundColor" name="bubbleBackgroundColor" type="color" />
+              <input id="bubbleBackgroundOpacity" name="bubbleBackgroundOpacity" type="range" min="0" max="100" step="1" />
+              <output id="bubbleBackgroundOpacityOutput" for="bubbleBackgroundOpacity">94%</output>
+            </div>
+
+            <label for="bubbleTextColor">文字颜色</label>
+            <input id="bubbleTextColor" name="bubbleTextColor" type="color" />
+
+            <label for="bubbleFontFamily">文字字体</label>
+            <div class="font-control">
+              <select id="bubbleFontFamily" name="bubbleFontFamily">
+                <option value="system-ui">系统默认</option>
+                <option value="PingFang SC">苹方 / PingFang SC</option>
+                <option value="Microsoft YaHei">微软雅黑</option>
+                <option value="Arial">Arial</option>
+                <option value="Comic Sans MS">Comic Sans</option>
+                <option value="Georgia">Georgia</option>
+              </select>
+              <button id="loadSystemFonts" class="secondary-button compact-button" type="button">读取系统字体</button>
+            </div>
+
+            <label for="bubbleFontSize">文字大小</label>
+            <div class="bubble-color-row">
+              <input id="bubbleFontSize" name="bubbleFontSize" type="range" min="12" max="64" step="1" />
+              <output id="bubbleFontSizeOutput" for="bubbleFontSize">24 px</output>
+            </div>
+
+            <label for="bubblePositionX">X 位置</label>
+            <div class="bubble-color-row">
+              <input id="bubblePositionX" name="bubblePositionX" type="range" min="-600" max="600" step="1" />
+              <output id="bubblePositionXOutput" for="bubblePositionX">285 px</output>
+            </div>
+
+            <label for="bubblePositionY">Y 位置</label>
+            <div class="bubble-color-row">
+              <input id="bubblePositionY" name="bubblePositionY" type="range" min="-500" max="500" step="1" />
+              <output id="bubblePositionYOutput" for="bubblePositionY">-165 px</output>
+            </div>
+
+            <label for="bubbleScaleZ">Z 缩放</label>
+            <div class="bubble-color-row">
+              <input id="bubbleScaleZ" name="bubbleScaleZ" type="range" min="50" max="200" step="1" />
+              <output id="bubbleScaleZOutput" for="bubbleScaleZ">100%</output>
+            </div>
+
+            <label for="bubbleAnimationDuration">排版动画</label>
+            <div class="bubble-color-row">
+              <input id="bubbleAnimationDuration" name="bubbleAnimationDuration" type="range" min="0.05" max="1.5" step="0.01" />
+              <output id="bubbleAnimationDurationOutput" for="bubbleAnimationDuration">0.32 秒</output>
+            </div>
+
+            <span class="bubble-option-label">气泡方向</span>
+            <label class="standalone-switch" for="bubbleMirrored">
+              <span class="switch"><input id="bubbleMirrored" name="bubbleMirrored" type="checkbox" /><span class="switch-track" aria-hidden="true"></span></span>
+              <span>镜像气泡（文字不镜像）</span>
+            </label>
+
+            <span class="bubble-option-label">位置操作</span>
+            <label class="standalone-switch" for="bubblePositionLocked">
+              <span class="switch"><input id="bubblePositionLocked" name="bubblePositionLocked" type="checkbox" /><span class="switch-track" aria-hidden="true"></span></span>
+              <span>锁定并允许点击穿透</span>
+            </label>
+          </div>
+          <div class="speech-download-panel">
+            <div class="speech-status-line">
+              <p id="speechStatus" class="speech-status" role="status">字幕模型尚未准备</p>
+              <output id="speechProgressOutput">0%</output>
+            </div>
+            <div class="speech-progress" aria-hidden="true"><div id="speechProgressBar"></div></div>
+            <small id="speechRoute">流式识别与整句校正均在本机运行，支持官方链路和备用镜像。</small>
+            <div class="model-actions">
+              <button id="prepareSpeechModel" class="secondary-button compact-button" type="button">准备 / 继续</button>
+              <button id="pauseSpeechModel" class="secondary-button compact-button" type="button">暂停</button>
+              <button id="stopSpeechModel" class="secondary-button compact-button" type="button">停止</button>
+              <button id="deleteSpeechCache" class="secondary-button compact-button danger-button" type="button">删除缓存</button>
+              <button id="uninstallSpeechModel" class="secondary-button compact-button danger-button" type="button" hidden>禁用并卸载</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="parameters" aria-labelledby="parametersHeading">
+          <div class="section-heading compact">
+            <h2 id="parametersHeading">动作参数</h2>
+          </div>
+
+          <div class="parameter-grid">
+            <div class="parameter-card two-fields">
+              <h3>讲话震动</h3>
+              <label for="shakeStrength">X 轴强度 <span>像素</span></label>
+              <input id="shakeStrength" name="shakeStrength" type="number" min="0" step="0.1" inputmode="decimal" />
+              <label for="shakeStrengthY">Y 轴强度 <span>像素</span></label>
+              <input id="shakeStrengthY" name="shakeStrengthY" type="number" min="0" step="0.1" inputmode="decimal" />
+              <label for="shakeFrequency">频率 <span>次/秒</span></label>
+              <input id="shakeFrequency" name="shakeFrequency" type="number" min="0.1" step="0.1" inputmode="decimal" />
+              <label for="shakeEasing">位移动画</label>
+              <select id="shakeEasing" name="shakeEasing">
+                <option value="none">无动画</option>
+                <option value="linear">线性</option>
+                <option value="ease-in">缓入</option>
+                <option value="ease-out">缓出</option>
+              </select>
+            </div>
+
+            <div class="parameter-card range-fields">
+              <h3>眨眼间隔 <span>秒</span></h3>
+              <label for="blinkIntervalMin">最短</label>
+              <input id="blinkIntervalMin" name="blinkIntervalMin" type="number" min="0.1" max="600" step="0.1" inputmode="decimal" />
+              <label for="blinkIntervalMax">最长</label>
+              <input id="blinkIntervalMax" name="blinkIntervalMax" type="number" min="0.1" max="600" step="0.1" inputmode="decimal" />
+            </div>
+
+            <div class="parameter-card range-fields">
+              <h3>闭眼时长 <span>秒</span></h3>
+              <label for="blinkDurationMin">最短</label>
+              <input id="blinkDurationMin" name="blinkDurationMin" type="number" min="0.03" max="10" step="0.01" inputmode="decimal" />
+              <label for="blinkDurationMax">最长</label>
+              <input id="blinkDurationMax" name="blinkDurationMax" type="number" min="0.03" max="10" step="0.01" inputmode="decimal" />
+            </div>
+
+            <div class="parameter-card probability-card">
+              <h3>快速眨眼</h3>
+              <label for="doubleBlinkProbability">触发概率 <span>%</span></label>
+              <input id="doubleBlinkProbability" name="doubleBlinkProbability" type="number" min="0" max="100" step="0.1" inputmode="decimal" />
+            </div>
+
+            <div class="parameter-card range-fields wide-card">
+              <h3>快速眨眼间隔 <span>秒</span></h3>
+              <label for="doubleBlinkGapMin">最短</label>
+              <input id="doubleBlinkGapMin" name="doubleBlinkGapMin" type="number" min="0.03" max="10" step="0.01" inputmode="decimal" />
+              <label for="doubleBlinkGapMax">最长</label>
+              <input id="doubleBlinkGapMax" name="doubleBlinkGapMax" type="number" min="0.03" max="10" step="0.01" inputmode="decimal" />
+            </div>
+          </div>
+        </section>
+
+        <p id="validationMessage" class="validation-message" role="alert" hidden></p>
+        <p id="microphoneMessage" class="microphone-message" role="status" hidden></p>
+        <div class="settings-bottom-actions">
+          <button id="aboutAuthor" class="secondary-button" type="button">关于作者</button>
+        </div>
+          </div>
+
+          <aside class="settings-preview-pane" aria-label="实时小窗口预览">
+            <div class="preview-heading">
+              <strong>小窗口预览</strong>
+            </div>
+            <div id="settingsPreview" class="settings-preview">
+              <div id="previewBackgroundColor" class="preview-background-color"></div>
+              <div id="previewBackgroundImage" class="preview-background-image"></div>
+              <div id="previewBubble" class="preview-bubble shape-dialogue" hidden>
+                <svg class="bubble-tail" viewBox="0 0 36 32" aria-hidden="true">
+                  <path class="bubble-tail-fill" d="M1 0H35L8 31Z" />
+                  <path class="bubble-tail-outline" d="M1 0L8 31L35 0" />
+                </svg>
+                <span id="previewBubbleText"></span>
+              </div>
+              <div id="previewCharacter" class="preview-character">
+                <div id="previewCharacterShake" class="preview-character-shake">
+                  <img id="previewAvatar" src="../input/Eye-o-Mouth-c.PNG" draggable="false" alt="形象设置预览" />
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="aboutDialog" class="about-dialog" aria-labelledby="aboutHeading">
+      <section>
+        <h2 id="aboutHeading">关于作者</h2>
+        <dl>
+          <div><dt>开发</dt><dd>XG_LarryChancen</dd></div>
+          <div><dt>项目</dt><dd>github.com/dyxiguajun/streamer-voice-animator</dd></div>
+        </dl>
+        <button id="closeAbout" class="primary-button" type="button">完成</button>
+      </section>
+    </dialog>
+
+    <script type="module" src="renderer.mjs"></script>
+  </body>
+</html>
