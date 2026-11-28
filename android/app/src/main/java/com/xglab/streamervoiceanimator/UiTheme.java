@@ -1,11 +1,11 @@
 package com.xglab.streamervoiceanimator;
 
 enum UiTheme {
-    COLOR_OS("oppo-coui", "OPPO COUI", 32, 650, 16, 18, 16, 12,
-            new Palette(0xFFF2F5F5, 0xFFFFFFFF, 0xFF162526, 0xFF485D5E,
-                    0xFF006B62, 0xFFFFFFFF, 0xFFCCEEE8, 0xFF06463F, 0xFFD4DFDD),
-            new Palette(0xFF101718, 0xFF1B2627, 0xFFEBF5F3, 0xFFB7C9C6,
-                    0xFF7DE1D3, 0xFF003830, 0xFF254A45, 0xFFBAF6EA, 0xFF3A4E4C)),
+    COLOR_OS("oppo-coui", "OPPO COUI", 18, 550, 22, 24, 16, 16,
+            new Palette(0xFFF5F5F5, 0xFFFFFFFF, 0xFF141414, 0xFF616161,
+                    0xFF3482FF, 0xFF07162F, 0xFFEDEDED, 0xFF252525, 0xFFE4E4E4),
+            new Palette(0xFF000000, 0xFF1B1B1B, 0xFFF0F0F0, 0xFFA4A4A4,
+                    0xFF277AF7, 0xFF07162F, 0xFF2E2E2E, 0xFFECECEC, 0xFF333333)),
     ORIGIN_OS("vivo-originos", "vivo OriginOS", 32, 700, 16, 24, 18, 16,
             new Palette(0xFFF2F1FA, 0xFFFFFFFF, 0xFF25223A, 0xFF56536D,
                     0xFF4D47A3, 0xFFFFFFFF, 0xFFE5E2FA, 0xFF362C77, 0xFFDDD9EC),

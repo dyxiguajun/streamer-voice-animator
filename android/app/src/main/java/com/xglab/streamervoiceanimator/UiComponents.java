@@ -14,6 +14,10 @@ import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -22,6 +26,7 @@ import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckedTextView;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.SeekBar;
@@ -112,11 +117,64 @@ final class UiComponents {
         headingParams.bottomMargin = dp(8);
         card.addView(heading, headingParams);
         return bind(card, section -> {
-            int stroke = theme == UiTheme.MATERIAL_3 ? 0 : colors.outline();
+            boolean coui = theme == UiTheme.COLOR_OS;
+            heading.setVisibility(coui ? View.GONE : View.VISIBLE);
+            int stroke = coui || theme == UiTheme.MATERIAL_3 ? 0 : colors.outline();
             section.setBackground(shape(colors.surface(), theme.cardRadius, stroke, 1));
             int padding = dp(theme.cardPadding);
-            section.setPaddingRelative(padding, padding, padding, padding);
+            section.setPaddingRelative(padding, coui ? dp(8) : padding, padding, padding);
         });
+    }
+
+    LinearLayout preferenceGroup() {
+        LinearLayout group = new LinearLayout(context);
+        group.setOrientation(LinearLayout.VERTICAL);
+        group.setBackground(shape(colors.surface(), theme.cardRadius, 0, 0));
+        group.setClipToOutline(true);
+        return group;
+    }
+
+    void preferenceDivider(LinearLayout group) {
+        View divider = new View(context);
+        divider.setBackgroundColor(colors.outline());
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 1);
+        params.setMarginStart(dp(theme.cardPadding));
+        params.setMarginEnd(dp(theme.cardPadding));
+        group.addView(divider, params);
+    }
+
+    Button preference(String label, String summary) {
+        Button row = button(label, Action.MENU);
+        row.setTextSize(16f);
+        row.setTypeface(Typeface.DEFAULT);
+        row.setMinimumHeight(dp(56));
+        row.setPaddingRelative(dp(theme.cardPadding), dp(12), dp(theme.cardPadding), dp(12));
+        if (summary != null) {
+            SpannableString lines = new SpannableString(label + "\n" + summary);
+            lines.setSpan(new RelativeSizeSpan(0.875f), label.length() + 1, lines.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            lines.setSpan(new ForegroundColorSpan(colors.muted()), label.length() + 1, lines.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            row.setText(lines);
+        }
+        row.setTextColor(colors.text());
+        return row;
+    }
+
+    ImageButton backButton() {
+        ImageButton button = new ImageButton(context);
+        button.setContentDescription("返回");
+        button.setImageResource(R.drawable.ic_coui_back);
+        button.setImageTintList(ColorStateList.valueOf(colors.text()));
+        button.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+        StateListDrawable states = new StateListDrawable();
+        states.addState(FOCUSED, shape(colors.surface(), 24, colors.primary(), 2));
+        states.addState(NORMAL, gradient(colors.surface(), colors.container(), 24, colors.outline(), 1));
+        RippleDrawable circle = new RippleDrawable(ripple(colors.text()), states,
+                shape(Color.WHITE, 24, 0, 0));
+        button.setBackground(new InsetDrawable(circle, dp(4)));
+        return button;
     }
 
     Button button(String label, Action action) {
@@ -151,7 +209,7 @@ final class UiComponents {
         int foreground = switch (action) {
             case PRIMARY -> colors.onPrimary();
             case SECONDARY -> colors.onContainer();
-            case TEXT -> colors.primary();
+            case TEXT -> theme == UiTheme.COLOR_OS ? colors.text() : colors.primary();
             case DESTRUCTIVE -> dark ? 0xFFFFB4AB : 0xFF9E271D;
             case TOOLBAR, SEGMENT -> colors.text();
             case NAVIGATION -> colors.muted();
@@ -199,7 +257,7 @@ final class UiComponents {
         if (group.getChildCount() <= 1) return;
         View line = new View(context);
         line.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        group.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+        group.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1));
         bind(line, divider -> {
             divider.setVisibility(theme == UiTheme.COLOR_OS ? View.VISIBLE : View.GONE);
             divider.setBackgroundColor(colors.outline());
