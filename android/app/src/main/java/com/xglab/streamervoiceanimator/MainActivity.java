@@ -2,47 +2,45 @@ package com.xglab.streamervoiceanimator;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
-import android.app.Dialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
+import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.view.DisplayCutout;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
-import android.view.WindowManager;
 import android.widget.Button;
-import android.widget.ArrayAdapter;
-import android.widget.AdapterView;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
-import android.widget.ScrollView;
 import android.widget.SeekBar;
-import android.widget.Spinner;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
-import android.text.InputType;
-import android.text.Editable;
-import android.text.TextWatcher;
 
 import java.util.ArrayList;
-import java.util.Map;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+
+import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
 public final class MainActivity extends Activity {
     private static final int REQUEST_RUNTIME_PERMISSIONS = 100;
@@ -50,9 +48,9 @@ public final class MainActivity extends Activity {
 
     private AvatarView avatarView;
     private BubbleView bubbleView;
-    private FrameLayout mainRoot;
-    private TextView permissionHint;
-    private Dialog settingsDialog;
+    private Button permissionHint;
+    private UiComponents mainUi;
+    private SettingsPanel settingsDialog;
     private Button settingsButton;
     private Button endPreviewButton;
     private boolean hasStartedOnce;
@@ -92,6 +90,19 @@ public final class MainActivity extends Activity {
             }
         }
         super.onPause();
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        mainUi.apply(mainUi.theme());
+        if (settingsDialog != null) settingsDialog.applyTheme(settingsDialog.ui.theme());
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (settingsDialog != null) settingsDialog.dismiss();
+        super.onDestroy();
     }
 
     @Override
@@ -136,7 +147,7 @@ public final class MainActivity extends Activity {
 
     private void buildMainScreen() {
         FrameLayout root = new FrameLayout(this);
-        mainRoot = root;
+        mainUi = new UiComponents(this, AppPreferences.uiTheme(this));
         avatarView = new AvatarView(this, false);
         root.addView(avatarView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -160,51 +171,55 @@ public final class MainActivity extends Activity {
                 bubbleView.getAnimatedWidthPx(), bubbleView.getAnimatedHeightPx(), Gravity.CENTER
         ));
 
-        settingsButton = new Button(this);
-        settingsButton.setText("设置");
-        settingsButton.setTextColor(Color.WHITE);
-        settingsButton.setTextSize(14f);
-        settingsButton.setAllCaps(false);
-        settingsButton.setBackground(roundedBackground(0x990B2424, dp(18), 0));
+        FrameLayout controls = new FrameLayout(this);
+        root.addView(controls, new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
+        controls.setOnApplyWindowInsetsListener((view, insets) -> {
+            applyMainControlInsets(view, insets);
+            return insets;
+        });
+
+        settingsButton = mainUi.button("设置", UiComponents.Action.TOOLBAR);
         settingsButton.setOnClickListener(view -> {
             AdvancedHaptics.settings(this);
             showSettingsDialog();
         });
-        FrameLayout.LayoutParams settingsParams = new FrameLayout.LayoutParams(dp(74), dp(42));
-        settingsParams.gravity = Gravity.TOP | Gravity.END;
-        settingsParams.setMargins(0, dp(22), dp(18), 0);
-        root.addView(settingsButton, settingsParams);
+        controls.addView(settingsButton, stageActionParams());
 
-        endPreviewButton = new Button(this);
-        endPreviewButton.setText("结束预览");
-        endPreviewButton.setTextColor(Color.WHITE);
-        endPreviewButton.setTextSize(14f);
-        endPreviewButton.setAllCaps(false);
-        endPreviewButton.setBackground(roundedBackground(0xCC087E70, dp(18), 0));
+        endPreviewButton = mainUi.button("结束预览", UiComponents.Action.PRIMARY);
         endPreviewButton.setVisibility(View.GONE);
-        FrameLayout.LayoutParams previewParams = new FrameLayout.LayoutParams(dp(112), dp(42));
-        previewParams.gravity = Gravity.TOP | Gravity.END;
-        previewParams.setMargins(0, dp(22), dp(18), 0);
-        root.addView(endPreviewButton, previewParams);
+        controls.addView(endPreviewButton, stageActionParams());
 
-        permissionHint = new TextView(this);
-        permissionHint.setTextColor(Color.WHITE);
-        permissionHint.setTextSize(13f);
-        permissionHint.setGravity(Gravity.CENTER);
-        permissionHint.setPadding(dp(16), dp(9), dp(16), dp(9));
-        permissionHint.setBackground(roundedBackground(0xB3142525, dp(16), 0));
+        permissionHint = mainUi.button("", UiComponents.Action.TOOLBAR);
         permissionHint.setOnClickListener(view -> openMissingPermission());
         FrameLayout.LayoutParams hintParams = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-        );
-        hintParams.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+                WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         hintParams.setMargins(dp(20), 0, dp(20), dp(24));
-        root.addView(permissionHint, hintParams);
+        controls.addView(permissionHint, hintParams);
 
         setContentView(root);
     }
 
+    private FrameLayout.LayoutParams stageActionParams() {
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        params.topMargin = dp(16);
+        params.setMarginEnd(dp(16));
+        return params;
+    }
+
+    private void applyMainControlInsets(View view, WindowInsets insets) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
+            Insets cutout = insets.getInsetsIgnoringVisibility(WindowInsets.Type.displayCutout());
+            Insets safe = Insets.max(bars, cutout);
+            view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+        } else if (Build.VERSION.SDK_INT >= 28) {
+            DisplayCutout cutout = insets.getDisplayCutout();
+            if (cutout == null) view.setPadding(0, 0, 0, 0);
+            else view.setPadding(cutout.getSafeInsetLeft(), cutout.getSafeInsetTop(),
+                    cutout.getSafeInsetRight(), cutout.getSafeInsetBottom());
+        }
+    }
     private void updateMainBubbleLayout() {
         if (bubbleView == null) return;
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) bubbleView.getLayoutParams();
@@ -242,12 +257,10 @@ public final class MainActivity extends Activity {
     private void explainOverlayPermissionIfNeeded() {
         if (Settings.canDrawOverlays(this) || overlayExplanationShown || isFinishing()) return;
         overlayExplanationShown = true;
-        new AlertDialog.Builder(this)
-                .setTitle("允许后台悬浮窗")
+        mainUi.show(mainUi.alert("允许后台悬浮窗")
                 .setMessage("切到其他应用后，角色会变成透明的可拖动悬浮窗。请在系统页面中允许“显示在其他应用上层”。")
                 .setNegativeButton("稍后", null)
-                .setPositiveButton("去授权", (dialog, which) -> openOverlayPermission())
-                .show();
+                .setPositiveButton("去授权", (dialog, which) -> openOverlayPermission()));
     }
 
     private void refreshPermissionHint() {
@@ -296,52 +309,124 @@ public final class MainActivity extends Activity {
     }
 
     private void showSettingsDialog() {
-        if (settingsDialog != null && settingsDialog.isShowing()) return;
-        Dialog dialog = new Dialog(this);
-        settingsDialog = dialog;
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-
+        if (settingsDialog != null) return;
         SharedPreferences preferences = AppPreferences.get(this);
-        Map<String, ?> settingsSnapshot = new java.util.HashMap<>(preferences.getAll());
+        Map<String, ?> settingsSnapshot = new HashMap<>(preferences.getAll());
         boolean[] saved = {false};
 
-        LinearLayout dialogRoot = new LinearLayout(this);
-        dialogRoot.setOrientation(LinearLayout.VERTICAL);
-        dialogRoot.setBackgroundColor(0xFFF4FAF8);
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(24), dp(18), dp(24), dp(28));
-        content.setBackgroundColor(0xFFF4FAF8);
-        scroll.addView(content, new ScrollView.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-        ));
+        SettingsPanel dialog = new SettingsPanel(this, AppPreferences.uiTheme(this));
+        settingsDialog = dialog;
+        UiComponents ui = dialog.ui;
+        addThemeSetting(dialog, dialog.section(dialog.sectionRow(), "界面风格", false));
 
-        LinearLayout titleRow = horizontalRow();
-        TextView title = text("设置", 23f, 0xFF153D3A);
-        title.setTypeface(null, android.graphics.Typeface.BOLD);
-        titleRow.addView(title, weightedParams());
-        Button cancel = compactButton("不保存");
-        Button save = compactButton("保存");
-        Button preview = compactButton("预览");
-        save.setTextColor(Color.WHITE);
-        save.setBackground(roundedBackground(0xFF087E70, dp(12), 0));
-        titleRow.addView(preview, new LinearLayout.LayoutParams(dp(76), dp(44)));
-        titleRow.addView(cancel, new LinearLayout.LayoutParams(dp(92), dp(44)));
-        titleRow.addView(save, new LinearLayout.LayoutParams(dp(82), dp(44)));
-        titleRow.setPadding(dp(24), dp(14), dp(20), dp(12));
-        titleRow.setBackgroundColor(0xFFF4FAF8);
-        dialogRoot.addView(titleRow, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ));
-        dialogRoot.addView(scroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-        ));
+        LinearLayout liveControls = dialog.sectionRow();
+        AvatarEngine.Listener meterListener = addInputSettings(
+                dialog.section(liveControls, "输入与嘴型", true), preferences);
+        SeekBar avatarSize = addAvatarSettings(dialog.section(liveControls, "角色", false), preferences);
 
-        addSectionTitle(content, "输入与嘴型");
-        Switch microphoneSwitch = addSwitchSetting(content, "启用输入",
+        LinearLayout animationControls = dialog.sectionRow();
+        SharedPreferences.OnSharedPreferenceChangeListener backgroundListener = addBackgroundSettings(
+                dialog.section(animationControls, "背景（前台全屏）", false), preferences);
+        addMotionSettings(dialog.section(animationControls, "动作参数", false));
+
+        CaptionEngine.Listener captionStatusListener = addCaptionSettings(
+                dialog.section(dialog.sectionRow(), "实时字幕气泡", false), preferences);
+
+        LinearLayout appControls = dialog.sectionRow();
+        LinearLayout permissions = dialog.section(appControls, "权限", false);
+        Button overlayPermission = ui.button("授予悬浮窗权限", UiComponents.Action.SECONDARY);
+        overlayPermission.setOnClickListener(view -> openOverlayPermission());
+        permissions.addView(overlayPermission, fullWidthMargins(0, 0));
+
+        LinearLayout reset = dialog.section(appControls, "重置", false);
+        Button resetPosition = ui.button("恢复位置与大小", UiComponents.Action.SECONDARY);
+        resetPosition.setOnClickListener(view -> {
+            AppPreferences.resetPositionAndSize(this);
+            avatarSize.setProgress(AppPreferences.DEFAULT_AVATAR_PERCENT);
+            Toast.makeText(this, "已恢复角色位置和 100% 大小", Toast.LENGTH_SHORT).show();
+        });
+        reset.addView(resetPosition, fullWidthMargins(0, 0));
+
+        Button resetAll = ui.button("全局重置", UiComponents.Action.DESTRUCTIVE);
+        resetAll.setOnClickListener(view -> ui.show(ui.alert("全局重置")
+                .setMessage("将恢复所有 Android 设置，包括界面风格、背景、阈值、位置和大小。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("重置", (confirm, which) -> {
+                    AppPreferences.resetAll(this);
+                    avatarView.refreshBackgroundImage();
+                    saved[0] = true;
+                    dialog.dismiss();
+                    Toast.makeText(this, "已恢复全部默认设置", Toast.LENGTH_SHORT).show();
+                })));
+        reset.addView(resetAll, fullWidthMargins(6, 0));
+
+        Button about = ui.button("关于作者", UiComponents.Action.TEXT);
+        about.setOnClickListener(view -> ui.show(ui.alert("关于作者")
+                .setMessage("开发：XG_LarryChancen\n项目：github.com/dyxiguajun/streamer-voice-animator")
+                .setPositiveButton("完成", null)));
+        dialog.sectionRow().addView(about, fullWidthMargins(0, 0));
+
+        dialog.preview.setOnClickListener(view -> {
+            int scrollY = dialog.scroll.getScrollY();
+            dialog.hide();
+            endPreviewButton.setVisibility(View.VISIBLE);
+            endPreviewButton.setOnClickListener(endView -> {
+                endPreviewButton.setVisibility(View.GONE);
+                dialog.show();
+                dialog.scroll.post(() -> dialog.scroll.scrollTo(0, scrollY));
+            });
+        });
+
+        dialog.cancel.setOnClickListener(view -> {
+            AdvancedHaptics.notSaved(this);
+            Toast.makeText(this, "未保存", Toast.LENGTH_SHORT).show();
+            dialog.dismiss();
+        });
+        dialog.save.setOnClickListener(view -> {
+            if (ui.theme() != AppPreferences.uiTheme(this)) {
+                preferences.edit().putString(AppPreferences.KEY_UI_THEME, ui.theme().id).apply();
+            }
+            saved[0] = true;
+            AdvancedHaptics.saved(this);
+            Toast.makeText(this, "已保存", Toast.LENGTH_SHORT).show();
+            dialog.dismiss();
+        });
+
+        dialog.setOnDismissListener(ignored -> {
+            AvatarEngine.get().removeListener(meterListener);
+            CaptionEngine.get().removeListener(captionStatusListener);
+            preferences.unregisterOnSharedPreferenceChangeListener(backgroundListener);
+            if (!saved[0]) {
+                restorePreferences(preferences, settingsSnapshot);
+                avatarView.refreshBackgroundImage();
+            }
+            mainUi.apply(AppPreferences.uiTheme(this));
+            endPreviewButton.setVisibility(View.GONE);
+            settingsButton.setVisibility(View.VISIBLE);
+            endPreviewButton.setOnClickListener(null);
+            settingsDialog = null;
+        });
+        settingsButton.setVisibility(View.GONE);
+        dialog.show();
+    }
+
+    private void addThemeSetting(SettingsPanel dialog, LinearLayout content) {
+        UiTheme[] themes = UiTheme.values();
+        String[] names = new String[themes.length];
+        for (int i = 0; i < themes.length; i++) names[i] = themes[i].label;
+        Button menu = dialog.ui.button(dialog.ui.theme().label, UiComponents.Action.MENU);
+        menu.setOnClickListener(view -> dialog.ui.choose(
+                "界面风格", names, dialog.ui.theme().ordinal(), themes, index -> {
+                    UiTheme theme = themes[index];
+                    dialog.applyTheme(theme);
+                    mainUi.apply(theme);
+                    menu.setText(theme.label);
+                }));
+        content.addView(menu, fullWidthMargins(0, 0));
+    }
+
+    private AvatarEngine.Listener addInputSettings(LinearLayout content, SharedPreferences preferences) {
+        addSwitchSetting(content, "启用输入",
                 preferences.getBoolean(AppPreferences.KEY_MICROPHONE_ENABLED, true),
                 checked -> {
                     preferences.edit().putBoolean(AppPreferences.KEY_MICROPHONE_ENABLED, checked).apply();
@@ -356,17 +441,19 @@ public final class MainActivity extends Activity {
                 value -> preferences.edit().putInt(AppPreferences.KEY_THRESHOLD, value).apply()
         );
         LinearLayout meterLabelRow = horizontalRow();
-        meterLabelRow.addView(text("实时输入音量", 16f, 0xFF173B39), weightedParams());
-        TextView inputMeterValue = text("0%", 14f, 0xFF3D6663);
-        inputMeterValue.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        meterLabelRow.addView(inputMeterValue, new LinearLayout.LayoutParams(dp(96), dp(40)));
-        content.addView(meterLabelRow, verticalMargins(0, 5, 0, 0));
+        TextView inputMeterValue = settingsDialog.ui.text("0%", 14f, true);
+        inputMeterValue.setFontFeatureSettings("'tnum'");
+        meterLabelRow.addView(settingsDialog.ui.text("实时输入音量", 16f, false), weightedParams());
+        meterLabelRow.addView(inputMeterValue, new LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT));
+        content.addView(meterLabelRow, fullWidthMargins(8, 0));
         LevelMeterView inputMeter = new LevelMeterView(this);
+        settingsDialog.ui.meter(inputMeter);
         content.addView(inputMeter, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(28)));
         AvatarEngine.Listener meterListener = frame -> {
             inputMeter.setLevel(frame.level);
-            inputMeterValue.setText(Math.round(frame.level) + "%");
+            String value = Math.round(frame.level) + "%";
+            if (!value.contentEquals(inputMeterValue.getText())) inputMeterValue.setText(value);
         };
         AvatarEngine.get().addListener(meterListener);
         addSeekSetting(
@@ -390,9 +477,11 @@ public final class MainActivity extends Activity {
                 value -> String.format(Locale.CHINA, "%.3f 秒", value / 1000f),
                 value -> preferences.edit().putInt(AppPreferences.KEY_SAMPLING_HOLD_MS, value).apply()
         );
+        return meterListener;
+    }
 
-        addSectionTitle(content, "角色");
-        addSeekSetting(
+    private SeekBar addAvatarSettings(LinearLayout content, SharedPreferences preferences) {
+        SeekBar avatarSize = addSeekSetting(
                 content,
                 "角色大小",
                 200,
@@ -417,32 +506,31 @@ public final class MainActivity extends Activity {
         addSwitchSetting(content, "角色镜像",
                 preferences.getBoolean(AppPreferences.KEY_AVATAR_MIRRORED, false),
                 checked -> preferences.edit().putBoolean(AppPreferences.KEY_AVATAR_MIRRORED, checked).apply());
+        return avatarSize;
+    }
 
-        addSectionTitle(content, "背景（前台全屏）");
+    private SharedPreferences.OnSharedPreferenceChangeListener addBackgroundSettings(
+            LinearLayout content, SharedPreferences preferences) {
+        UiComponents ui = settingsDialog.ui;
         LinearLayout backgroundButtons = horizontalRow();
-        Button colorMode = compactButton("纯色");
-        Button imageMode = compactButton("图片");
+        Button colorMode = ui.button("纯色", UiComponents.Action.SEGMENT);
+        Button imageMode = ui.button("图片", UiComponents.Action.SEGMENT);
         backgroundButtons.addView(colorMode, weightedParams());
-        backgroundButtons.addView(imageMode, weightedParams());
-        content.addView(backgroundButtons, verticalMargins(0, 8, 0, 8));
+        LinearLayout.LayoutParams imageParams = weightedParams();
+        imageParams.setMarginStart(dp(8));
+        backgroundButtons.addView(imageMode, imageParams);
+        content.addView(backgroundButtons, fullWidthMargins(0, 8));
 
-        LinearLayout colorRow = horizontalRow();
-        EditText colorText = new EditText(this);
-        colorText.setSingleLine(true);
-        colorText.setHint("#E1F1ED");
-        colorText.setText(String.format(Locale.US, "#%06X",
-                0xFFFFFF & preferences.getInt(AppPreferences.KEY_BACKGROUND_COLOR,
-                        AppPreferences.DEFAULT_BACKGROUND_COLOR)));
-        Button applyColor = compactButton("应用颜色");
-        colorRow.addView(colorText, weightedParams());
-        colorRow.addView(applyColor, new LinearLayout.LayoutParams(dp(112), dp(48)));
-        content.addView(colorRow, verticalMargins(0, 0, 0, 8));
-
-        Button chooseImage = compactButton("选择背景图片");
-        content.addView(chooseImage, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(48)
-        ));
+        Runnable updateMode = () -> {
+            boolean image = "image".equals(preferences.getString(AppPreferences.KEY_BACKGROUND_MODE, "color"));
+            colorMode.setSelected(!image);
+            imageMode.setSelected(image);
+        };
+        SharedPreferences.OnSharedPreferenceChangeListener listener = (store, key) -> {
+            if (key == null || AppPreferences.KEY_BACKGROUND_MODE.equals(key)) updateMode.run();
+        };
+        preferences.registerOnSharedPreferenceChangeListener(listener);
+        updateMode.run();
 
         colorMode.setOnClickListener(view -> preferences.edit()
                 .putString(AppPreferences.KEY_BACKGROUND_MODE, "color").apply());
@@ -451,29 +539,22 @@ public final class MainActivity extends Activity {
             if (existing == null || existing.isEmpty()) chooseBackgroundImage();
             preferences.edit().putString(AppPreferences.KEY_BACKGROUND_MODE, "image").apply();
         });
-        applyColor.setOnClickListener(view -> {
-            try {
-                String raw = colorText.getText().toString().trim();
-                if (!raw.startsWith("#")) raw = "#" + raw;
-                int color = Color.parseColor(raw);
-                preferences.edit()
+
+        addColorField(content, "背景颜色", "应用颜色",
+                preferences.getInt(AppPreferences.KEY_BACKGROUND_COLOR, AppPreferences.DEFAULT_BACKGROUND_COLOR),
+                color -> preferences.edit()
                         .putInt(AppPreferences.KEY_BACKGROUND_COLOR, color)
                         .putString(AppPreferences.KEY_BACKGROUND_MODE, "color")
-                        .apply();
-            } catch (IllegalArgumentException error) {
-                Toast.makeText(this, "请输入六位十六进制颜色，例如 #E1F1ED", Toast.LENGTH_SHORT).show();
-            }
-        });
-        chooseImage.setOnClickListener(view -> chooseBackgroundImage());
+                        .apply());
 
-        addSeekSetting(
-                content,
-                "背景图片模糊度",
-                100,
+        Button chooseImage = ui.button("选择背景图片", UiComponents.Action.SECONDARY);
+        chooseImage.setOnClickListener(view -> chooseBackgroundImage());
+        content.addView(chooseImage, fullWidthMargins(8, 0));
+
+        addSeekSetting(content, "背景图片模糊度", 100,
                 preferences.getInt(AppPreferences.KEY_BACKGROUND_BLUR, AppPreferences.DEFAULT_BACKGROUND_BLUR),
                 value -> value + "%",
-                value -> preferences.edit().putInt(AppPreferences.KEY_BACKGROUND_BLUR, value).apply()
-        );
+                value -> preferences.edit().putInt(AppPreferences.KEY_BACKGROUND_BLUR, value).apply());
 
         LinearLayout shadowControls = new LinearLayout(this);
         shadowControls.setOrientation(LinearLayout.VERTICAL);
@@ -495,15 +576,17 @@ public final class MainActivity extends Activity {
                 value -> preferences.edit().putInt(AppPreferences.KEY_SHADOW_BLUR, value).apply());
         shadowControls.setVisibility(shadowSwitch.isChecked() ? View.VISIBLE : View.GONE);
         content.addView(shadowControls);
+        return listener;
+    }
 
-        addSectionTitle(content, "动作参数");
+    private void addMotionSettings(LinearLayout content) {
         addFloatSetting(content, "X 轴震动强度（像素）", AppPreferences.KEY_SHAKE_X,
                 AppPreferences.DEFAULT_SHAKE_X, 0f, Float.MAX_VALUE);
         addFloatSetting(content, "Y 轴震动强度（像素）", AppPreferences.KEY_SHAKE_Y,
                 AppPreferences.DEFAULT_SHAKE_Y, 0f, Float.MAX_VALUE);
         addFloatSetting(content, "震动频率（次/秒）", AppPreferences.KEY_SHAKE_FREQUENCY,
                 AppPreferences.DEFAULT_SHAKE_FREQUENCY, 0.1f, Float.MAX_VALUE);
-        addSpinnerSetting(content, "震动动画",
+        addChoiceSetting(content, "震动动画",
                 new String[]{"无动画", "线性", "缓入", "缓出"},
                 new String[]{"none", "linear", "ease-in", "ease-out"},
                 AppPreferences.KEY_SHAKE_EASING, AppPreferences.DEFAULT_SHAKE_EASING);
@@ -521,8 +604,10 @@ public final class MainActivity extends Activity {
                 AppPreferences.DEFAULT_DOUBLE_BLINK_GAP_MIN, 0.01f, Float.MAX_VALUE);
         addFloatSetting(content, "快速眨眼间隔最长（秒）", AppPreferences.KEY_DOUBLE_BLINK_GAP_MAX,
                 AppPreferences.DEFAULT_DOUBLE_BLINK_GAP_MAX, 0.01f, Float.MAX_VALUE);
+    }
 
-        addSectionTitle(content, "实时字幕气泡");
+    private CaptionEngine.Listener addCaptionSettings(LinearLayout content, SharedPreferences preferences) {
+        UiComponents ui = settingsDialog.ui;
         addSwitchSetting(content, "启用气泡",
                 preferences.getBoolean(AppPreferences.KEY_BUBBLE_ENABLED,
                         AppPreferences.DEFAULT_BUBBLE_ENABLED),
@@ -530,7 +615,7 @@ public final class MainActivity extends Activity {
                     preferences.edit().putBoolean(AppPreferences.KEY_BUBBLE_ENABLED, checked).apply();
                     CaptionEngine.get().start(this);
                 });
-        addSpinnerSetting(content, "气泡形状",
+        addChoiceSetting(content, "气泡形状",
                 new String[]{"对话气泡", "思考云气泡", "矩形气泡", "椭圆气泡", "圆角矩形气泡", "爆炸气泡", "美式细长气泡"},
                 new String[]{"dialogue", "thought", "rectangle", "ellipse", "rounded", "explosion", "american"},
                 AppPreferences.KEY_BUBBLE_SHAPE, AppPreferences.DEFAULT_BUBBLE_SHAPE);
@@ -550,7 +635,7 @@ public final class MainActivity extends Activity {
                 value -> preferences.edit().putInt(AppPreferences.KEY_BUBBLE_BACKGROUND_OPACITY, value).apply());
         addColorSetting(content, "文字颜色", AppPreferences.KEY_BUBBLE_TEXT_COLOR,
                 AppPreferences.DEFAULT_BUBBLE_TEXT_COLOR);
-        addSpinnerSetting(content, "文字字体",
+        addChoiceSetting(content, "文字字体",
                 new String[]{"系统默认", "无衬线", "衬线", "等宽", "手写风格"},
                 new String[]{"sans", "sans-serif", "serif", "monospace", "cursive"},
                 AppPreferences.KEY_BUBBLE_FONT_FAMILY, AppPreferences.DEFAULT_BUBBLE_FONT_FAMILY);
@@ -578,28 +663,30 @@ public final class MainActivity extends Activity {
                 value -> String.format(Locale.CHINA, "%.2f 秒", Math.max(50, value) / 1000f),
                 value -> preferences.edit().putInt(AppPreferences.KEY_BUBBLE_ANIMATION_MS,
                         Math.max(50, value)).apply());
-        addSpinnerSetting(content, "识别语言",
+        addChoiceSetting(content, "识别语言",
                 new String[]{"中英自动（普通话优先）", "中文普通话", "英语"},
                 new String[]{"auto", "zh-CN", "en-US"},
                 AppPreferences.KEY_CAPTION_LANGUAGE, "auto");
 
         LinearLayout modelRow = horizontalRow();
-        TextView modelStatus = text(CaptionEngine.get().currentFrame().status, 14f, 0xFF3D6663);
+        TextView modelStatus = ui.text(CaptionEngine.get().currentFrame().status, 14f, true);
+        modelStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         modelRow.addView(modelStatus, weightedParams());
-        Button prepareModel = compactButton("检查/准备");
-        modelRow.addView(prepareModel, new LinearLayout.LayoutParams(dp(112), dp(46)));
-        content.addView(modelRow, verticalMargins(0, 8, 0, 2));
+        Button prepareModel = ui.button("检查/准备", UiComponents.Action.SECONDARY);
+        modelRow.addView(prepareModel, trailingControlParams());
+        content.addView(modelRow, fullWidthMargins(8, 4));
         ProgressBar modelProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         modelProgress.setMax(100);
         modelProgress.setProgress(CaptionEngine.get().currentFrame().modelProgress);
-        content.addView(modelProgress, verticalMargins(0, 0, 0, 5));
+        ui.progress(modelProgress);
+        content.addView(modelProgress, fullWidthMargins(0, 6));
         CaptionEngine.Listener captionStatusListener = frame -> {
-            modelStatus.setText(frame.status);
+            if (!frame.status.contentEquals(modelStatus.getText())) modelStatus.setText(frame.status);
             modelProgress.setProgress(frame.modelProgress);
         };
         CaptionEngine.get().addListener(captionStatusListener);
         prepareModel.setOnClickListener(view -> CaptionEngine.get().requestModelDownload());
-        Button speechServiceSettings = compactButton("打开系统语音服务设置");
+        Button speechServiceSettings = ui.button("打开系统语音服务设置", UiComponents.Action.SECONDARY);
         speechServiceSettings.setOnClickListener(view -> {
             try {
                 startActivity(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS));
@@ -607,100 +694,8 @@ public final class MainActivity extends Activity {
                 Toast.makeText(this, "当前手机没有可打开的语音服务设置", Toast.LENGTH_SHORT).show();
             }
         });
-        content.addView(speechServiceSettings, matchButtonMargins());
-
-        addSectionTitle(content, "权限");
-        Button overlayPermission = compactButton("授予悬浮窗权限");
-        overlayPermission.setOnClickListener(view -> openOverlayPermission());
-        content.addView(overlayPermission, matchButtonMargins());
-
-        addSectionTitle(content, "重置");
-        Button resetPosition = compactButton("恢复位置与大小");
-        resetPosition.setOnClickListener(view -> {
-            AppPreferences.resetPositionAndSize(this);
-            Toast.makeText(this, "已恢复角色位置和 100% 大小", Toast.LENGTH_SHORT).show();
-        });
-        content.addView(resetPosition, matchButtonMargins());
-
-        Button resetAll = compactButton("全局重置");
-        resetAll.setTextColor(0xFF9C2323);
-        resetAll.setOnClickListener(view -> new AlertDialog.Builder(this)
-                .setTitle("全局重置")
-                .setMessage("将恢复所有 Android 设置，包括背景、阈值、位置和大小。")
-                .setNegativeButton("取消", null)
-                .setPositiveButton("重置", (confirm, which) -> {
-                    AppPreferences.resetAll(this);
-                    avatarView.refreshBackgroundImage();
-                    saved[0] = true;
-                    dialog.dismiss();
-                    Toast.makeText(this, "已恢复全部默认设置", Toast.LENGTH_SHORT).show();
-                })
-                .show());
-        content.addView(resetAll, matchButtonMargins());
-
-        Button about = compactButton("关于作者");
-        about.setOnClickListener(view -> new AlertDialog.Builder(this)
-                .setTitle("关于作者")
-                .setMessage("开发：XG_LarryChancen\n项目：github.com/dyxiguajun/streamer-voice-animator")
-                .setPositiveButton("完成", null)
-                .show());
-        content.addView(about, verticalMargins(0, 18, 0, 0));
-
-        int[] previewScrollY = {0};
-        preview.setOnClickListener(view -> {
-            previewScrollY[0] = scroll.getScrollY();
-            dialog.hide();
-            settingsButton.setVisibility(View.GONE);
-            endPreviewButton.setVisibility(View.VISIBLE);
-            endPreviewButton.setOnClickListener(endView -> {
-                endPreviewButton.setVisibility(View.GONE);
-                settingsButton.setVisibility(View.VISIBLE);
-                dialog.show();
-                scroll.post(() -> scroll.scrollTo(0, previewScrollY[0]));
-            });
-        });
-
-        cancel.setOnClickListener(view -> {
-            AdvancedHaptics.notSaved(this);
-            Toast.makeText(this, "未保存", Toast.LENGTH_SHORT).show();
-            dialog.dismiss();
-        });
-        save.setOnClickListener(view -> {
-            saved[0] = true;
-            AdvancedHaptics.saved(this);
-            Toast.makeText(this, "已保存", Toast.LENGTH_SHORT).show();
-            dialog.dismiss();
-        });
-
-        dialog.setContentView(dialogRoot);
-        Window window = dialog.getWindow();
-        if (window != null) {
-            window.setBackgroundDrawableResource(android.R.color.transparent);
-            window.setLayout(
-                    Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(24)),
-                    (int) (getResources().getDisplayMetrics().heightPixels * 0.88f)
-            );
-            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        }
-        dialog.setOnDismissListener(ignored -> {
-            AvatarEngine.get().removeListener(meterListener);
-            CaptionEngine.get().removeListener(captionStatusListener);
-            if (!saved[0]) {
-                restorePreferences(preferences, settingsSnapshot);
-                avatarView.refreshBackgroundImage();
-            }
-            endPreviewButton.setVisibility(View.GONE);
-            settingsButton.setVisibility(View.VISIBLE);
-            endPreviewButton.setOnClickListener(null);
-            settingsDialog = null;
-        });
-        dialog.show();
-        if (window != null) {
-            window.setLayout(
-                    Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(24)),
-                    (int) (getResources().getDisplayMetrics().heightPixels * 0.88f)
-            );
-        }
+        content.addView(speechServiceSettings, fullWidthMargins(6, 0));
+        return captionStatusListener;
     }
 
     private void chooseBackgroundImage() {
@@ -714,30 +709,33 @@ public final class MainActivity extends Activity {
     private Switch addSwitchSetting(LinearLayout parent, String label, boolean initial,
                                     BooleanConsumer consumer) {
         Switch control = new Switch(this);
+        settingsDialog.ui.toggle(control);
         control.setText(label);
-        control.setTextSize(16f);
-        control.setTextColor(0xFF173B39);
         control.setChecked(initial);
         control.setOnCheckedChangeListener((buttonView, checked) -> consumer.accept(checked));
-        parent.addView(control, verticalMargins(0, 8, 0, 4));
+        parent.addView(control, fullWidthMargins(4, 4));
         return control;
     }
 
-    private EditText addFloatSetting(LinearLayout parent, String label, String key,
-                                     float defaultValue, float minimum, float maximum) {
+    private void addFloatSetting(LinearLayout parent, String label, String key,
+                                 float defaultValue, float minimum, float maximum) {
         LinearLayout row = horizontalRow();
-        row.addView(text(label, 15f, 0xFF173B39), weightedParams());
         EditText input = new EditText(this);
-        input.setSingleLine(true);
-        input.setText(String.format(Locale.US, "%s", trimFloat(
-                AppPreferences.get(this).getFloat(key, defaultValue))));
-        input.setTextSize(15f);
-        input.setSelectAllOnFocus(true);
         input.setInputType(InputType.TYPE_CLASS_NUMBER
                 | InputType.TYPE_NUMBER_FLAG_DECIMAL
                 | InputType.TYPE_NUMBER_FLAG_SIGNED);
-        row.addView(input, new LinearLayout.LayoutParams(dp(116), dp(48)));
-        parent.addView(row, verticalMargins(0, 3, 0, 2));
+        input.setSingleLine(true);
+        input.setSelectAllOnFocus(true);
+        SharedPreferences preferences = AppPreferences.get(this);
+        input.setText(trimFloat(preferences.getFloat(key, defaultValue)));
+        settingsDialog.ui.input(input);
+
+        TextView name = labelFor(label, input);
+        row.addView(name, weightedParams());
+        LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(0, WRAP_CONTENT, 0.75f);
+        inputParams.setMarginStart(dp(8));
+        row.addView(input, inputParams);
+        parent.addView(row, fullWidthMargins(4, 4));
         input.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
@@ -748,66 +746,70 @@ public final class MainActivity extends Activity {
                     float value = Float.parseFloat(editable.toString());
                     if (!Float.isFinite(value)) return;
                     value = Math.max(minimum, Math.min(maximum, value));
-                    AppPreferences.get(MainActivity.this).edit().putFloat(key, value).apply();
+                    preferences.edit().putFloat(key, value).apply();
                 } catch (NumberFormatException ignored) {
                     // Allow a temporary empty or minus-only value while the user is typing.
                 }
             }
         });
-        return input;
     }
 
-    private void addSpinnerSetting(LinearLayout parent, String label, String[] labels,
-                                   String[] values, String key, String defaultValue) {
-        LinearLayout row = horizontalRow();
-        row.addView(text(label, 15f, 0xFF173B39), weightedParams());
-        Spinner spinner = new Spinner(this);
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(
-                this, android.R.layout.simple_spinner_item, labels
-        );
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        spinner.setAdapter(adapter);
-        String selected = AppPreferences.get(this).getString(key, defaultValue);
-        int selectedIndex = 0;
+    private void addChoiceSetting(LinearLayout parent, String label, String[] labels,
+                                  String[] values, String key, String defaultValue) {
+        UiComponents ui = settingsDialog.ui;
+        SharedPreferences preferences = AppPreferences.get(this);
+        String current = preferences.getString(key, defaultValue);
+        int initial = 0;
         for (int index = 0; index < values.length; index++) {
-            if (values[index].equals(selected)) selectedIndex = index;
+            if (values[index].equals(current)) initial = index;
         }
-        spinner.setSelection(selectedIndex, false);
-        spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(AdapterView<?> parentView, View view, int position, long id) {
-                AppPreferences.get(MainActivity.this).edit()
-                        .putString(key, values[Math.max(0, Math.min(values.length - 1, position))])
-                        .apply();
-            }
-
-            @Override public void onNothingSelected(AdapterView<?> parentView) {}
-        });
-        row.addView(spinner, new LinearLayout.LayoutParams(dp(210), dp(52)));
-        parent.addView(row, verticalMargins(0, 4, 0, 2));
+        Button control = ui.button(labels[initial], UiComponents.Action.MENU);
+        int[] selected = {initial};
+        control.setOnClickListener(view -> ui.choose(label, labels, selected[0], null, index -> {
+            selected[0] = index;
+            preferences.edit().putString(key, values[index]).apply();
+            control.setText(labels[index]);
+        }));
+        parent.addView(labelFor(label, control), fullWidthMargins(8, 4));
+        parent.addView(control, fullWidthMargins(0, 4));
     }
 
     private void addColorSetting(LinearLayout parent, String label, String key, int defaultColor) {
+        SharedPreferences preferences = AppPreferences.get(this);
+        addColorField(parent, label, "应用", preferences.getInt(key, defaultColor),
+                color -> preferences.edit().putInt(key, color).apply());
+    }
+
+    private void addColorField(LinearLayout parent, String label, String action, int initial,
+                               ValueConsumer consumer) {
         LinearLayout row = horizontalRow();
-        row.addView(text(label, 15f, 0xFF173B39), weightedParams());
         EditText input = new EditText(this);
         input.setSingleLine(true);
-        input.setText(String.format(Locale.US, "#%06X",
-                0xFFFFFF & AppPreferences.get(this).getInt(key, defaultColor)));
+        input.setText(String.format(Locale.US, "#%06X", 0xFFFFFF & initial));
         input.setSelectAllOnFocus(true);
-        Button apply = compactButton("应用");
-        row.addView(input, new LinearLayout.LayoutParams(dp(118), dp(48)));
-        row.addView(apply, new LinearLayout.LayoutParams(dp(72), dp(46)));
-        parent.addView(row, verticalMargins(0, 3, 0, 2));
+        settingsDialog.ui.input(input);
+        Button apply = settingsDialog.ui.button(action, UiComponents.Action.SECONDARY);
+        row.addView(input, weightedParams());
+        row.addView(apply, trailingControlParams());
+        parent.addView(labelFor(label, input), fullWidthMargins(8, 4));
+        parent.addView(row, fullWidthMargins(0, 4));
         apply.setOnClickListener(view -> {
             try {
                 String raw = input.getText().toString().trim();
                 if (!raw.startsWith("#")) raw = "#" + raw;
-                AppPreferences.get(this).edit().putInt(key, Color.parseColor(raw)).apply();
+                consumer.accept(Color.parseColor(raw));
+                input.setError(null);
             } catch (IllegalArgumentException error) {
-                Toast.makeText(this, "请输入颜色，例如 #FFFFFF", Toast.LENGTH_SHORT).show();
+                input.setError("请输入颜色，例如 #E1F1ED");
             }
         });
+    }
+
+    private TextView labelFor(String label, View control) {
+        TextView text = settingsDialog.ui.text(label, 16f, false);
+        control.setId(View.generateViewId());
+        text.setLabelFor(control.getId());
+        return text;
     }
 
     private void restorePreferences(SharedPreferences preferences, Map<String, ?> snapshot) {
@@ -833,55 +835,38 @@ public final class MainActivity extends Activity {
         return Float.toString(value);
     }
 
-    private void addSeekSetting(LinearLayout parent, String name, int max, int initial,
-                                ValueFormatter formatter, ValueConsumer consumer) {
+    private SeekBar addSeekSetting(LinearLayout parent, String name, int max, int initial,
+                                   ValueFormatter formatter, ValueConsumer consumer) {
+        UiComponents ui = settingsDialog.ui;
+        int progress = Math.max(0, Math.min(max, initial));
         LinearLayout labelRow = horizontalRow();
-        TextView label = text(name, 16f, 0xFF173B39);
-        TextView valueLabel = text(formatter.format(initial), 14f, 0xFF3D6663);
-        valueLabel.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        TextView label = ui.text(name, 16f, false);
+        TextView valueLabel = ui.text(formatter.format(progress), 14f, true);
+        valueLabel.setFontFeatureSettings("'tnum'");
         labelRow.addView(label, weightedParams());
-        labelRow.addView(valueLabel, new LinearLayout.LayoutParams(dp(96), dp(40)));
-        parent.addView(labelRow, verticalMargins(0, 8, 0, 0));
+        labelRow.addView(valueLabel, trailingControlParams());
+        parent.addView(labelRow, fullWidthMargins(8, 0));
 
         SeekBar seekBar = new SeekBar(this);
+        ui.slider(seekBar);
+        seekBar.setContentDescription(name);
         seekBar.setMax(max);
-        seekBar.setProgress(Math.max(0, Math.min(max, initial)));
+        seekBar.setProgress(progress);
+        if (Build.VERSION.SDK_INT >= 30) seekBar.setStateDescription(valueLabel.getText());
         seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seek, int value, boolean fromUser) {
-                valueLabel.setText(formatter.format(value));
+                String formatted = formatter.format(value);
+                valueLabel.setText(formatted);
+                if (Build.VERSION.SDK_INT >= 30) seek.setStateDescription(formatted);
                 if (fromUser) consumer.accept(value);
             }
 
             @Override public void onStartTrackingTouch(SeekBar seek) {}
             @Override public void onStopTrackingTouch(SeekBar seek) {}
         });
-        parent.addView(seekBar, verticalMargins(0, 0, 0, 3));
-    }
-
-    private void addSectionTitle(LinearLayout parent, String title) {
-        TextView view = text(title, 18f, 0xFF124D48);
-        view.setTypeface(null, android.graphics.Typeface.BOLD);
-        parent.addView(view, verticalMargins(0, 22, 0, 2));
-    }
-
-    private TextView text(String value, float size, int color) {
-        TextView view = new TextView(this);
-        view.setText(value);
-        view.setTextSize(size);
-        view.setTextColor(color);
-        view.setGravity(Gravity.CENTER_VERTICAL);
-        return view;
-    }
-
-    private Button compactButton(String label) {
-        Button button = new Button(this);
-        button.setText(label);
-        button.setTextSize(15f);
-        button.setTextColor(0xFF173B39);
-        button.setAllCaps(false);
-        button.setBackground(roundedBackground(0xFFE2F0ED, dp(12), 0x22087E70));
-        return button;
+        parent.addView(seekBar, fullWidthMargins(0, 0));
+        return seekBar;
     }
 
     private LinearLayout horizontalRow() {
@@ -892,30 +877,20 @@ public final class MainActivity extends Activity {
     }
 
     private LinearLayout.LayoutParams weightedParams() {
-        return new LinearLayout.LayoutParams(0, dp(48), 1f);
+        return new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f);
     }
 
-    private LinearLayout.LayoutParams matchButtonMargins() {
-        return verticalMargins(ViewGroup.LayoutParams.MATCH_PARENT, 6, 0, 0, dp(48));
-    }
-
-    private LinearLayout.LayoutParams verticalMargins(int left, int top, int right, int bottom) {
-        return verticalMargins(ViewGroup.LayoutParams.MATCH_PARENT, top, right, bottom,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-    }
-
-    private LinearLayout.LayoutParams verticalMargins(int width, int top, int right, int bottom, int height) {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(width, height);
-        params.setMargins(dp(0), dp(top), dp(right), dp(bottom));
+    private LinearLayout.LayoutParams trailingControlParams() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT);
+        params.setMarginStart(dp(8));
         return params;
     }
 
-    private GradientDrawable roundedBackground(int fill, int radius, int strokeColor) {
-        GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(fill);
-        drawable.setCornerRadius(radius);
-        if (strokeColor != 0) drawable.setStroke(dp(1), strokeColor);
-        return drawable;
+    private LinearLayout.LayoutParams fullWidthMargins(int top, int bottom) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
+        params.topMargin = dp(top);
+        params.bottomMargin = dp(bottom);
+        return params;
     }
 
     private void enterImmersiveMode() {

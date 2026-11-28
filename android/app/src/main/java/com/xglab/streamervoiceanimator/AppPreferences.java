@@ -7,6 +7,7 @@ import android.graphics.Color;
 final class AppPreferences {
     static final String FILE = "streamer_voice_animator";
 
+    static final String KEY_UI_THEME = "ui_theme";
     static final String KEY_THRESHOLD = "threshold";
     static final String KEY_MICROPHONE_ENABLED = "microphone_enabled";
     static final String KEY_INPUT_GAIN_DB = "input_gain_db";
@@ -91,6 +92,10 @@ final class AppPreferences {
 
     static SharedPreferences get(Context context) {
         return context.getSharedPreferences(FILE, Context.MODE_PRIVATE);
+    }
+
+    static UiTheme uiTheme(Context context) {
+        return UiTheme.fromId(get(context).getString(KEY_UI_THEME, UiTheme.DEFAULT.id));
     }
 
     static int threshold(Context context) {

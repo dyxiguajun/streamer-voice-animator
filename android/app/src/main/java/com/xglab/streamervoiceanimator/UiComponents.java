@@ -1,0 +1,348 @@
+package com.xglab.streamervoiceanimator;
+
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.os.Build;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.AbsListView;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.CheckedTextView;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.SeekBar;
+import android.widget.Switch;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+
+final class UiComponents {
+    enum Action { PRIMARY, SECONDARY, TEXT, DESTRUCTIVE, TOOLBAR, SEGMENT, MENU }
+
+    private static final int[] DISABLED = {-android.R.attr.state_enabled};
+    private static final int[] FOCUSED = {android.R.attr.state_focused};
+    private static final int[] SELECTED = {android.R.attr.state_selected};
+    private static final int[] FOCUSED_SELECTED = {android.R.attr.state_focused, android.R.attr.state_selected};
+    private static final int[] CHECKED = {android.R.attr.state_checked};
+    private static final int[] NORMAL = {};
+
+    private final Context context;
+    private final List<Runnable> styleUpdates = new ArrayList<>();
+    private UiTheme theme;
+    private UiTheme.Palette colors;
+    private boolean dark;
+
+    UiComponents(Context context, UiTheme theme) {
+        this.context = context;
+        apply(theme);
+    }
+
+    UiTheme theme() {
+        return theme;
+    }
+
+    void apply(UiTheme theme) {
+        this.theme = theme;
+        dark = (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        colors = theme.palette(dark);
+        for (Runnable update : styleUpdates) update.run();
+    }
+
+    void page(View view) {
+        bind(view, page -> page.setBackground(shape(colors.background(), theme.cardRadius + 4, 0, 0)));
+    }
+
+    void toolbar(View view) {
+        bind(view, toolbar -> toolbar.setBackground(toolbarSurface()));
+    }
+
+    TextView title(String label) {
+        TextView view = new TextView(context);
+        view.setText(label);
+        markHeading(view);
+        return bind(view, title -> {
+            title.setTextColor(colors.text());
+            title.setTextSize(theme.titleSize);
+            if (Build.VERSION.SDK_INT >= 28) {
+                title.setTypeface(Typeface.create(Typeface.DEFAULT, theme.titleWeight, false));
+            } else {
+                title.setTypeface(Typeface.DEFAULT_BOLD);
+            }
+        });
+    }
+
+    TextView text(String label, float size, boolean muted) {
+        TextView view = new TextView(context);
+        view.setText(label);
+        view.setTextSize(size);
+        view.setGravity(Gravity.CENTER_VERTICAL);
+        return bind(view, text -> text.setTextColor(muted ? colors.muted() : colors.text()));
+    }
+
+    LinearLayout section(String label, boolean inputPanel) {
+        LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.VERTICAL);
+        TextView heading = text(label, 18f, false);
+        heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        markHeading(heading);
+        LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        headingParams.bottomMargin = dp(8);
+        card.addView(heading, headingParams);
+        return bind(card, section -> {
+            int stroke = theme == UiTheme.MATERIAL_3 ? 0 : colors.outline();
+            section.setBackground(inputPanel && theme == UiTheme.ORIGIN_OS
+                    ? gradient(colors.surface(), mix(colors.surface(), colors.container(), 0.5f),
+                            theme.cardRadius, stroke, 1)
+                    : shape(colors.surface(), theme.cardRadius, stroke, 1));
+            int padding = dp(theme.cardPadding);
+            section.setPaddingRelative(padding, padding, padding, padding);
+        });
+    }
+
+    Button button(String label, Action action) {
+        Button button = new Button(context);
+        button.setText(label);
+        button.setTextSize(14f);
+        button.setAllCaps(false);
+        button.setSingleLine(false);
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
+        button.setMinHeight(dp(48));
+        button.setMinimumHeight(dp(48));
+        button.setStateListAnimator(null);
+        button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        if (action == Action.MENU) {
+            button.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            button.setCompoundDrawablePadding(dp(8));
+        }
+        return bind(button, control -> styleButton(control, action));
+    }
+
+    private void styleButton(Button button, Action action) {
+        int fill = switch (action) {
+            case PRIMARY -> colors.primary();
+            case SECONDARY -> colors.container();
+            case TEXT, DESTRUCTIVE -> Color.TRANSPARENT;
+            case TOOLBAR, SEGMENT, MENU -> colors.surface();
+        };
+        int foreground = switch (action) {
+            case PRIMARY -> colors.onPrimary();
+            case SECONDARY -> colors.onContainer();
+            case TEXT -> colors.primary();
+            case DESTRUCTIVE -> dark ? 0xFFFFB4AB : 0xFF9E271D;
+            case TOOLBAR, SEGMENT, MENU -> colors.text();
+        };
+        int radius = theme.controlRadius;
+        int border = action == Action.SEGMENT || action == Action.MENU ? colors.outline() : 0;
+        int focus = action == Action.PRIMARY ? colors.onPrimary() : colors.primary();
+        StateListDrawable states = new StateListDrawable();
+        states.addState(DISABLED, shape(colors.background(), radius, 0, 0));
+        if (action == Action.SEGMENT) {
+            states.addState(FOCUSED_SELECTED, shape(colors.container(), radius, focus, 2));
+        }
+        states.addState(FOCUSED, shape(fill, radius, focus, 2));
+        if (action == Action.SEGMENT) {
+            states.addState(SELECTED, shape(colors.container(), radius, colors.primary(), 1));
+        }
+        states.addState(NORMAL, action == Action.TOOLBAR
+                ? toolbarSurface() : shape(fill, radius, border, 1));
+        button.setBackground(new RippleDrawable(ripple(foreground), states,
+                shape(Color.WHITE, radius, 0, 0)));
+        button.setTextColor(new ColorStateList(new int[][]{DISABLED, SELECTED, NORMAL},
+                new int[]{colors.muted(), action == Action.SEGMENT
+                        ? colors.onContainer() : foreground, foreground}));
+        button.setPaddingRelative(dp(12), dp(8), dp(12), dp(8));
+        if (action == Action.MENU) {
+            Drawable arrow = context.getDrawable(R.drawable.ic_expand_more).mutate();
+            arrow.setTint(colors.muted());
+            button.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, arrow, null);
+        }
+    }
+
+    void input(EditText input) {
+        input.setMinimumHeight(dp(48));
+        input.setTextSize(16f);
+        bind(input, field -> {
+            int radius = Math.min(theme.controlRadius, theme.cardRadius);
+            StateListDrawable states = new StateListDrawable();
+            states.addState(FOCUSED, shape(colors.background(), radius, colors.primary(), 2));
+            states.addState(NORMAL, shape(colors.background(), radius, colors.outline(), 1));
+            field.setBackground(states);
+            field.setPaddingRelative(dp(12), dp(8), dp(12), dp(8));
+            field.setTextColor(colors.text());
+            field.setHintTextColor(colors.muted());
+            field.setHighlightColor(colors.container());
+            if (Build.VERSION.SDK_INT >= 29 && field.getTextCursorDrawable() != null) {
+                field.getTextCursorDrawable().mutate().setTint(colors.primary());
+            }
+        });
+    }
+
+    void toggle(Switch control) {
+        control.setTextSize(16f);
+        control.setMinimumHeight(dp(48));
+        control.setSwitchPadding(dp(12));
+        bind(control, view -> {
+            view.setTextColor(colors.text());
+            view.setThumbTintList(checkedColors(colors.primary(), colors.muted()));
+            view.setTrackTintList(checkedColors(colors.primary(), colors.muted()));
+            StateListDrawable focus = new StateListDrawable();
+            focus.addState(FOCUSED, shape(Color.TRANSPARENT, theme.controlRadius, colors.primary(), 2));
+            view.setBackground(new RippleDrawable(ripple(colors.primary()), focus,
+                    shape(Color.WHITE, theme.controlRadius, 0, 0)));
+            view.setPaddingRelative(dp(4), dp(4), dp(4), dp(4));
+        });
+    }
+
+    void slider(SeekBar view) {
+        view.setMinimumHeight(dp(48));
+        progress(view);
+        bind(view, slider -> {
+            slider.setThumbTintList(ColorStateList.valueOf(colors.primary()));
+            slider.setBackgroundTintList(ColorStateList.valueOf(colors.primary()));
+        });
+    }
+
+    void progress(ProgressBar view) {
+        bind(view, progress -> {
+            progress.setProgressTintList(ColorStateList.valueOf(colors.primary()));
+            progress.setProgressBackgroundTintList(ColorStateList.valueOf(colors.outline()));
+        });
+    }
+
+    void meter(LevelMeterView view) {
+        bind(view, meter -> meter.setPalette(colors));
+    }
+
+    AlertDialog.Builder alert(String title) {
+        AlertDialog.Builder builder = new AlertDialog.Builder(context, dark
+                ? android.R.style.Theme_Material_Dialog_Alert
+                : android.R.style.Theme_Material_Light_Dialog_Alert);
+        return builder.setTitle(title);
+    }
+
+    void show(AlertDialog.Builder builder) {
+        AlertDialog dialog = builder.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new InsetDrawable(
+                    shape(colors.surface(), theme.cardRadius, colors.outline(), 1), dp(12)));
+        }
+        TextView message = dialog.findViewById(android.R.id.message);
+        if (message != null) message.setTextColor(colors.text());
+        Button positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        Button negative = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+        if (positive != null) positive.setTextColor(colors.primary());
+        if (negative != null) negative.setTextColor(colors.primary());
+        if (dialog.getListView() != null) {
+            dialog.getListView().setDivider(null);
+            dialog.getListView().setSelector(new RippleDrawable(ripple(colors.primary()), null,
+                    shape(Color.WHITE, 0, 0, 0)));
+        }
+    }
+
+    void choose(String title, String[] labels, int selected, UiTheme[] swatches, IntConsumer onSelect) {
+        AlertDialog.Builder builder = alert(title);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+                builder.getContext(), android.R.layout.simple_list_item_single_choice, labels) {
+            @Override public View getView(int position, View view, ViewGroup parent) {
+                CheckedTextView option = (CheckedTextView) super.getView(position, view, parent);
+                option.setTextColor(colors.text());
+                option.setCheckMarkTintList(ColorStateList.valueOf(colors.primary()));
+                if (view == null) {
+                    option.setSingleLine(false);
+                    option.setMinimumHeight(dp(52));
+                    option.setPaddingRelative(dp(20), dp(8), dp(20), dp(8));
+                    option.setLayoutParams(new AbsListView.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                }
+                if (swatches != null) {
+                    Drawable swatch = shape(swatches[position].palette(dark).primary(), 8, 0, 0);
+                    swatch.setBounds(0, 0, dp(16), dp(16));
+                    option.setCompoundDrawablePadding(dp(12));
+                    option.setCompoundDrawablesRelative(swatch, null, null, null);
+                }
+                return option;
+            }
+        };
+        show(builder.setSingleChoiceItems(adapter, selected, (dialog, which) -> {
+            dialog.dismiss();
+            onSelect.accept(which);
+        }).setNegativeButton("取消", null));
+    }
+
+    private Drawable toolbarSurface() {
+        return switch (theme) {
+            case COLOR_OS -> shape(colors.surface(), theme.cardRadius, colors.outline(), 1);
+            case ORIGIN_OS -> shape(mix(colors.surface(), colors.container(), 0.55f),
+                    theme.cardRadius, colors.outline(), 1);
+            case HARMONY_OS -> gradient(colors.surface(), mix(colors.surface(), colors.container(), 0.6f),
+                    theme.cardRadius, colors.outline(), 1);
+            case HYPER_OS -> shape(colors.surface(), theme.controlRadius, colors.outline(), 1);
+            case MATERIAL_3 -> shape(colors.surface(), theme.cardRadius, 0, 0);
+            case LIQUID_GLASS -> gradient(mix(colors.surface(), Color.WHITE, dark ? 0.08f : 0.35f),
+                    mix(colors.surface(), colors.container(), 0.65f), 28, colors.outline(), 1);
+        };
+    }
+
+    private GradientDrawable shape(int fill, int radius, int stroke, int strokeWidth) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(fill);
+        drawable.setCornerRadius(dp(radius));
+        if (stroke != 0) drawable.setStroke(dp(strokeWidth), stroke);
+        return drawable;
+    }
+
+    private GradientDrawable gradient(int start, int end, int radius, int stroke, int strokeWidth) {
+        GradientDrawable drawable = shape(start, radius, stroke, strokeWidth);
+        drawable.setOrientation(GradientDrawable.Orientation.TL_BR);
+        drawable.setColors(new int[]{start, end});
+        return drawable;
+    }
+
+    private static ColorStateList checkedColors(int checked, int normal) {
+        return new ColorStateList(new int[][]{CHECKED, NORMAL}, new int[]{checked, normal});
+    }
+
+    private static ColorStateList ripple(int color) {
+        return ColorStateList.valueOf((color & 0x00FFFFFF) | 0x29000000);
+    }
+
+    private static int mix(int first, int second, float weight) {
+        return Color.rgb(
+                Math.round(Color.red(first) + (Color.red(second) - Color.red(first)) * weight),
+                Math.round(Color.green(first) + (Color.green(second) - Color.green(first)) * weight),
+                Math.round(Color.blue(first) + (Color.blue(second) - Color.blue(first)) * weight));
+    }
+
+    private static void markHeading(View view) {
+        if (Build.VERSION.SDK_INT >= 28) view.setAccessibilityHeading(true);
+    }
+
+    private <T extends View> T bind(T view, Consumer<T> renderer) {
+        Runnable update = () -> renderer.accept(view);
+        styleUpdates.add(update);
+        update.run();
+        return view;
+    }
+
+    int dp(int value) {
+        return Math.round(value * context.getResources().getDisplayMetrics().density);
+    }
+}
