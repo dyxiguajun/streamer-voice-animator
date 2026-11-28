@@ -23,6 +23,10 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -38,9 +42,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+import static com.xglab.streamervoiceanimator.SettingsScreen.Group;
 
 public final class MainActivity extends Activity {
     private static final int REQUEST_RUNTIME_PERMISSIONS = 100;
@@ -50,7 +56,11 @@ public final class MainActivity extends Activity {
     private BubbleView bubbleView;
     private Button permissionHint;
     private UiComponents mainUi;
-    private SettingsPanel settingsDialog;
+    private FrameLayout activityRoot;
+    private FrameLayout stage;
+    private SettingsScreen settingsScreen;
+    private Consumer<Boolean> settingsCleanup;
+    private OnBackInvokedCallback settingsBack;
     private Button settingsButton;
     private Button endPreviewButton;
     private boolean hasStartedOnce;
@@ -60,7 +70,8 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         buildMainScreen();
-        enterImmersiveMode();
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        updateWindowMode();
         startOverlayService();
         requestRuntimePermissionsIfNeeded();
     }
@@ -68,7 +79,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        enterImmersiveMode();
+        updateWindowMode();
         AvatarEngine.get().start(this);
         CaptionEngine.get().start(this);
         startOverlayService();
@@ -96,19 +107,31 @@ public final class MainActivity extends Activity {
     public void onConfigurationChanged(Configuration configuration) {
         super.onConfigurationChanged(configuration);
         mainUi.apply(mainUi.theme());
-        if (settingsDialog != null) settingsDialog.applyTheme(settingsDialog.ui.theme());
+        if (settingsScreen != null) settingsScreen.refreshConfiguration();
+        updateWindowMode();
     }
 
     @Override
     protected void onDestroy() {
-        if (settingsDialog != null) settingsDialog.dismiss();
+        closeSettings(false);
         super.onDestroy();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (settingsScreen == null) {
+            super.onBackPressed();
+        } else if (settingsScreen.getVisibility() != View.VISIBLE) {
+            setStagePreview(false);
+        } else if (!settingsScreen.navigateBack()) {
+            closeSettings(false);
+        }
     }
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) enterImmersiveMode();
+        if (hasFocus) updateWindowMode();
     }
 
     @Override
@@ -146,7 +169,10 @@ public final class MainActivity extends Activity {
     }
 
     private void buildMainScreen() {
+        activityRoot = new FrameLayout(this);
         FrameLayout root = new FrameLayout(this);
+        stage = root;
+        activityRoot.addView(stage, new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
         mainUi = new UiComponents(this, AppPreferences.uiTheme(this));
         avatarView = new AvatarView(this, false);
         root.addView(avatarView, new FrameLayout.LayoutParams(
@@ -181,7 +207,7 @@ public final class MainActivity extends Activity {
         settingsButton = mainUi.button("设置", UiComponents.Action.TOOLBAR);
         settingsButton.setOnClickListener(view -> {
             AdvancedHaptics.settings(this);
-            showSettingsDialog();
+            showSettings();
         });
         controls.addView(settingsButton, stageActionParams());
 
@@ -196,7 +222,7 @@ public final class MainActivity extends Activity {
         hintParams.setMargins(dp(20), 0, dp(20), dp(24));
         controls.addView(permissionHint, hintParams);
 
-        setContentView(root);
+        setContentView(activityRoot);
     }
 
     private FrameLayout.LayoutParams stageActionParams() {
@@ -308,37 +334,27 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void showSettingsDialog() {
-        if (settingsDialog != null) return;
+    private void showSettings() {
+        if (settingsScreen != null) return;
         SharedPreferences preferences = AppPreferences.get(this);
-        Map<String, ?> settingsSnapshot = new HashMap<>(preferences.getAll());
-        boolean[] saved = {false};
+        Map<String, ?> snapshot = new HashMap<>(preferences.getAll());
+        SettingsScreen screen = new SettingsScreen(this, AppPreferences.uiTheme(this), mainUi::apply);
+        settingsScreen = screen;
+        UiComponents ui = screen.ui;
+        AvatarEngine.Listener meterListener = addInputSettings(screen.section(Group.INPUT), preferences);
+        SeekBar avatarSize = addAvatarSettings(screen.section(Group.AVATAR), preferences);
+        SharedPreferences.OnSharedPreferenceChangeListener backgroundListener =
+                addBackgroundSettings(screen.section(Group.BACKGROUND), preferences);
+        addMotionSettings(screen.section(Group.MOTION));
+        CaptionEngine.Listener captionStatusListener =
+                addCaptionSettings(screen.section(Group.CAPTIONS), preferences);
 
-        SettingsPanel dialog = new SettingsPanel(this, AppPreferences.uiTheme(this));
-        settingsDialog = dialog;
-        UiComponents ui = dialog.ui;
-        addThemeSetting(dialog, dialog.section(dialog.sectionRow(), "界面风格", false));
-
-        LinearLayout liveControls = dialog.sectionRow();
-        AvatarEngine.Listener meterListener = addInputSettings(
-                dialog.section(liveControls, "输入与嘴型", true), preferences);
-        SeekBar avatarSize = addAvatarSettings(dialog.section(liveControls, "角色", false), preferences);
-
-        LinearLayout animationControls = dialog.sectionRow();
-        SharedPreferences.OnSharedPreferenceChangeListener backgroundListener = addBackgroundSettings(
-                dialog.section(animationControls, "背景（前台全屏）", false), preferences);
-        addMotionSettings(dialog.section(animationControls, "动作参数", false));
-
-        CaptionEngine.Listener captionStatusListener = addCaptionSettings(
-                dialog.section(dialog.sectionRow(), "实时字幕气泡", false), preferences);
-
-        LinearLayout appControls = dialog.sectionRow();
-        LinearLayout permissions = dialog.section(appControls, "权限", false);
+        LinearLayout permissions = screen.section(Group.PERMISSIONS);
         Button overlayPermission = ui.button("授予悬浮窗权限", UiComponents.Action.SECONDARY);
         overlayPermission.setOnClickListener(view -> openOverlayPermission());
         permissions.addView(overlayPermission, fullWidthMargins(0, 0));
 
-        LinearLayout reset = dialog.section(appControls, "重置", false);
+        LinearLayout reset = screen.section(Group.RESET);
         Button resetPosition = ui.button("恢复位置与大小", UiComponents.Action.SECONDARY);
         resetPosition.setOnClickListener(view -> {
             AppPreferences.resetPositionAndSize(this);
@@ -354,8 +370,7 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("重置", (confirm, which) -> {
                     AppPreferences.resetAll(this);
                     avatarView.refreshBackgroundImage();
-                    saved[0] = true;
-                    dialog.dismiss();
+                    closeSettings(true);
                     Toast.makeText(this, "已恢复全部默认设置", Toast.LENGTH_SHORT).show();
                 })));
         reset.addView(resetAll, fullWidthMargins(6, 0));
@@ -364,65 +379,77 @@ public final class MainActivity extends Activity {
         about.setOnClickListener(view -> ui.show(ui.alert("关于作者")
                 .setMessage("开发：XG_LarryChancen\n项目：github.com/dyxiguajun/streamer-voice-animator")
                 .setPositiveButton("完成", null)));
-        dialog.sectionRow().addView(about, fullWidthMargins(0, 0));
+        screen.setAbout(about);
 
-        dialog.preview.setOnClickListener(view -> {
-            int scrollY = dialog.scroll.getScrollY();
-            dialog.hide();
-            endPreviewButton.setVisibility(View.VISIBLE);
-            endPreviewButton.setOnClickListener(endView -> {
-                endPreviewButton.setVisibility(View.GONE);
-                dialog.show();
-                dialog.scroll.post(() -> dialog.scroll.scrollTo(0, scrollY));
-            });
-        });
-
-        dialog.cancel.setOnClickListener(view -> {
+        screen.preview.setOnClickListener(view -> setStagePreview(true));
+        endPreviewButton.setOnClickListener(view -> setStagePreview(false));
+        screen.cancel.setOnClickListener(view -> {
             AdvancedHaptics.notSaved(this);
             Toast.makeText(this, "未保存", Toast.LENGTH_SHORT).show();
-            dialog.dismiss();
+            closeSettings(false);
         });
-        dialog.save.setOnClickListener(view -> {
-            if (ui.theme() != AppPreferences.uiTheme(this)) {
-                preferences.edit().putString(AppPreferences.KEY_UI_THEME, ui.theme().id).apply();
-            }
-            saved[0] = true;
+        screen.save.setOnClickListener(view -> {
+            preferences.edit().putString(AppPreferences.KEY_UI_THEME, ui.theme().id).apply();
             AdvancedHaptics.saved(this);
             Toast.makeText(this, "已保存", Toast.LENGTH_SHORT).show();
-            dialog.dismiss();
+            closeSettings(true);
         });
 
-        dialog.setOnDismissListener(ignored -> {
+        settingsCleanup = committed -> {
             AvatarEngine.get().removeListener(meterListener);
             CaptionEngine.get().removeListener(captionStatusListener);
             preferences.unregisterOnSharedPreferenceChangeListener(backgroundListener);
-            if (!saved[0]) {
-                restorePreferences(preferences, settingsSnapshot);
-                avatarView.refreshBackgroundImage();
-            }
-            mainUi.apply(AppPreferences.uiTheme(this));
-            endPreviewButton.setVisibility(View.GONE);
-            settingsButton.setVisibility(View.VISIBLE);
-            endPreviewButton.setOnClickListener(null);
-            settingsDialog = null;
+            if (!committed) restorePreferences(preferences, snapshot);
+            avatarView.refreshBackgroundImage();
+        };
+        screen.setOnApplyWindowInsetsListener((view, insets) -> {
+            applySettingsInsets(view, insets);
+            return insets;
         });
-        settingsButton.setVisibility(View.GONE);
-        dialog.show();
+        screen.render();
+        activityRoot.addView(screen, new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
+        if (Build.VERSION.SDK_INT >= 33) {
+            settingsBack = this::onBackPressed;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, settingsBack);
+        }
+        setStagePreview(false);
     }
 
-    private void addThemeSetting(SettingsPanel dialog, LinearLayout content) {
-        UiTheme[] themes = UiTheme.values();
-        String[] names = new String[themes.length];
-        for (int i = 0; i < themes.length; i++) names[i] = themes[i].label;
-        Button menu = dialog.ui.button(dialog.ui.theme().label, UiComponents.Action.MENU);
-        menu.setOnClickListener(view -> dialog.ui.choose(
-                "界面风格", names, dialog.ui.theme().ordinal(), themes, index -> {
-                    UiTheme theme = themes[index];
-                    dialog.applyTheme(theme);
-                    mainUi.apply(theme);
-                    menu.setText(theme.label);
-                }));
-        content.addView(menu, fullWidthMargins(0, 0));
+    private void setStagePreview(boolean preview) {
+        if (preview) hideKeyboard(settingsScreen);
+        settingsScreen.setVisibility(preview ? View.GONE : View.VISIBLE);
+        stage.setVisibility(preview ? View.VISIBLE : View.GONE);
+        settingsButton.setVisibility(View.GONE);
+        endPreviewButton.setVisibility(preview ? View.VISIBLE : View.GONE);
+        updateWindowMode();
+    }
+
+    private void closeSettings(boolean committed) {
+        SettingsScreen screen = settingsScreen;
+        if (screen == null) return;
+        hideKeyboard(screen);
+        settingsScreen = null;
+        if (Build.VERSION.SDK_INT >= 33 && settingsBack != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(settingsBack);
+            settingsBack = null;
+        }
+        if (settingsCleanup != null) {
+            settingsCleanup.accept(committed);
+            settingsCleanup = null;
+        }
+        activityRoot.removeView(screen);
+        mainUi.apply(AppPreferences.uiTheme(this));
+        endPreviewButton.setVisibility(View.GONE);
+        endPreviewButton.setOnClickListener(null);
+        settingsButton.setVisibility(View.VISIBLE);
+        stage.setVisibility(View.VISIBLE);
+        updateWindowMode();
+    }
+
+    private void hideKeyboard(View view) {
+        InputMethodManager keyboard = getSystemService(InputMethodManager.class);
+        if (keyboard != null) keyboard.hideSoftInputFromWindow(view.getWindowToken(), 0);
     }
 
     private AvatarEngine.Listener addInputSettings(LinearLayout content, SharedPreferences preferences) {
@@ -441,13 +468,13 @@ public final class MainActivity extends Activity {
                 value -> preferences.edit().putInt(AppPreferences.KEY_THRESHOLD, value).apply()
         );
         LinearLayout meterLabelRow = horizontalRow();
-        TextView inputMeterValue = settingsDialog.ui.text("0%", 14f, true);
+        TextView inputMeterValue = settingsScreen.ui.text("0%", 14f, true);
         inputMeterValue.setFontFeatureSettings("'tnum'");
-        meterLabelRow.addView(settingsDialog.ui.text("实时输入音量", 16f, false), weightedParams());
+        meterLabelRow.addView(settingsScreen.ui.text("实时输入音量", 16f, false), weightedParams());
         meterLabelRow.addView(inputMeterValue, new LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT));
         content.addView(meterLabelRow, fullWidthMargins(8, 0));
         LevelMeterView inputMeter = new LevelMeterView(this);
-        settingsDialog.ui.meter(inputMeter);
+        settingsScreen.ui.meter(inputMeter);
         content.addView(inputMeter, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(28)));
         AvatarEngine.Listener meterListener = frame -> {
@@ -511,7 +538,7 @@ public final class MainActivity extends Activity {
 
     private SharedPreferences.OnSharedPreferenceChangeListener addBackgroundSettings(
             LinearLayout content, SharedPreferences preferences) {
-        UiComponents ui = settingsDialog.ui;
+        UiComponents ui = settingsScreen.ui;
         LinearLayout backgroundButtons = horizontalRow();
         Button colorMode = ui.button("纯色", UiComponents.Action.SEGMENT);
         Button imageMode = ui.button("图片", UiComponents.Action.SEGMENT);
@@ -607,7 +634,7 @@ public final class MainActivity extends Activity {
     }
 
     private CaptionEngine.Listener addCaptionSettings(LinearLayout content, SharedPreferences preferences) {
-        UiComponents ui = settingsDialog.ui;
+        UiComponents ui = settingsScreen.ui;
         addSwitchSetting(content, "启用气泡",
                 preferences.getBoolean(AppPreferences.KEY_BUBBLE_ENABLED,
                         AppPreferences.DEFAULT_BUBBLE_ENABLED),
@@ -709,7 +736,8 @@ public final class MainActivity extends Activity {
     private Switch addSwitchSetting(LinearLayout parent, String label, boolean initial,
                                     BooleanConsumer consumer) {
         Switch control = new Switch(this);
-        settingsDialog.ui.toggle(control);
+        settingsScreen.ui.toggle(control);
+        settingsScreen.ui.divider(parent);
         control.setText(label);
         control.setChecked(initial);
         control.setOnCheckedChangeListener((buttonView, checked) -> consumer.accept(checked));
@@ -728,14 +756,14 @@ public final class MainActivity extends Activity {
         input.setSelectAllOnFocus(true);
         SharedPreferences preferences = AppPreferences.get(this);
         input.setText(trimFloat(preferences.getFloat(key, defaultValue)));
-        settingsDialog.ui.input(input);
+        settingsScreen.ui.input(input);
 
         TextView name = labelFor(label, input);
-        row.addView(name, weightedParams());
-        LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(0, WRAP_CONTENT, 0.75f);
-        inputParams.setMarginStart(dp(8));
-        row.addView(input, inputParams);
-        parent.addView(row, fullWidthMargins(4, 4));
+        row.addView(name);
+        row.addView(input);
+        settingsScreen.ui.fieldLayout(row, name, input);
+        settingsScreen.ui.divider(parent);
+        parent.addView(row, fullWidthMargins(8, 8));
         input.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
@@ -756,7 +784,7 @@ public final class MainActivity extends Activity {
 
     private void addChoiceSetting(LinearLayout parent, String label, String[] labels,
                                   String[] values, String key, String defaultValue) {
-        UiComponents ui = settingsDialog.ui;
+        UiComponents ui = settingsScreen.ui;
         SharedPreferences preferences = AppPreferences.get(this);
         String current = preferences.getString(key, defaultValue);
         int initial = 0;
@@ -765,13 +793,18 @@ public final class MainActivity extends Activity {
         }
         Button control = ui.button(labels[initial], UiComponents.Action.MENU);
         int[] selected = {initial};
-        control.setOnClickListener(view -> ui.choose(label, labels, selected[0], null, index -> {
+        control.setOnClickListener(view -> ui.choose(label, labels, selected[0], index -> {
             selected[0] = index;
             preferences.edit().putString(key, values[index]).apply();
             control.setText(labels[index]);
         }));
-        parent.addView(labelFor(label, control), fullWidthMargins(8, 4));
-        parent.addView(control, fullWidthMargins(0, 4));
+        TextView name = labelFor(label, control);
+        LinearLayout row = horizontalRow();
+        row.addView(name);
+        row.addView(control);
+        ui.fieldLayout(row, name, control);
+        ui.divider(parent);
+        parent.addView(row, fullWidthMargins(8, 4));
     }
 
     private void addColorSetting(LinearLayout parent, String label, String key, int defaultColor) {
@@ -787,10 +820,11 @@ public final class MainActivity extends Activity {
         input.setSingleLine(true);
         input.setText(String.format(Locale.US, "#%06X", 0xFFFFFF & initial));
         input.setSelectAllOnFocus(true);
-        settingsDialog.ui.input(input);
-        Button apply = settingsDialog.ui.button(action, UiComponents.Action.SECONDARY);
+        settingsScreen.ui.input(input);
+        Button apply = settingsScreen.ui.button(action, UiComponents.Action.SECONDARY);
         row.addView(input, weightedParams());
         row.addView(apply, trailingControlParams());
+        settingsScreen.ui.divider(parent);
         parent.addView(labelFor(label, input), fullWidthMargins(8, 4));
         parent.addView(row, fullWidthMargins(0, 4));
         apply.setOnClickListener(view -> {
@@ -806,7 +840,7 @@ public final class MainActivity extends Activity {
     }
 
     private TextView labelFor(String label, View control) {
-        TextView text = settingsDialog.ui.text(label, 16f, false);
+        TextView text = settingsScreen.ui.text(label, 16f, false);
         control.setId(View.generateViewId());
         text.setLabelFor(control.getId());
         return text;
@@ -837,8 +871,9 @@ public final class MainActivity extends Activity {
 
     private SeekBar addSeekSetting(LinearLayout parent, String name, int max, int initial,
                                    ValueFormatter formatter, ValueConsumer consumer) {
-        UiComponents ui = settingsDialog.ui;
+        UiComponents ui = settingsScreen.ui;
         int progress = Math.max(0, Math.min(max, initial));
+        ui.divider(parent);
         LinearLayout labelRow = horizontalRow();
         TextView label = ui.text(name, 16f, false);
         TextView valueLabel = ui.text(formatter.format(progress), 14f, true);
@@ -893,26 +928,47 @@ public final class MainActivity extends Activity {
         return params;
     }
 
-    private void enterImmersiveMode() {
+    private void updateWindowMode() {
         Window window = getWindow();
+        boolean editing = settingsScreen != null && settingsScreen.getVisibility() == View.VISIBLE;
+        boolean lightBars = editing && !settingsScreen.ui.isDark();
+        window.setStatusBarColor(Color.TRANSPARENT);
+        window.setNavigationBarColor(Color.TRANSPARENT);
         if (Build.VERSION.SDK_INT >= 30) {
             window.setDecorFitsSystemWindows(false);
             WindowInsetsController controller = window.getInsetsController();
             if (controller != null) {
-                controller.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+                int bars = WindowInsets.Type.systemBars();
+                int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance(lightBars ? light : 0, light);
+                if (editing) controller.show(bars);
+                else controller.hide(bars);
                 controller.setSystemBarsBehavior(
-                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                );
+                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
             }
         } else {
-            window.getDecorView().setSystemUiVisibility(
-                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                            | View.SYSTEM_UI_FLAG_FULLSCREEN
-                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-            );
+            int flags = View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
+            if (!editing) {
+                flags |= View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION;
+            } else if (lightBars) {
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
+            window.getDecorView().setSystemUiVisibility(flags);
+        }
+        activityRoot.requestApplyInsets();
+    }
+
+    private void applySettingsInsets(View view, WindowInsets insets) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            Insets safe = insets.getInsets(WindowInsets.Type.systemBars()
+                    | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+            view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+        } else {
+            view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
         }
     }
 

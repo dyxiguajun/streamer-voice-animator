@@ -6,9 +6,11 @@ import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.ClipDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
@@ -32,7 +34,7 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
 final class UiComponents {
-    enum Action { PRIMARY, SECONDARY, TEXT, DESTRUCTIVE, TOOLBAR, SEGMENT, MENU }
+    enum Action { PRIMARY, SECONDARY, TEXT, DESTRUCTIVE, TOOLBAR, SEGMENT, MENU, NAVIGATION }
 
     private static final int[] DISABLED = {-android.R.attr.state_enabled};
     private static final int[] FOCUSED = {android.R.attr.state_focused};
@@ -64,8 +66,12 @@ final class UiComponents {
         for (Runnable update : styleUpdates) update.run();
     }
 
-    void page(View view) {
-        bind(view, page -> page.setBackground(shape(colors.background(), theme.cardRadius + 4, 0, 0)));
+    boolean isDark() {
+        return dark;
+    }
+
+    void screen(View view) {
+        bind(view, screen -> screen.setBackgroundColor(colors.background()));
     }
 
     void toolbar(View view) {
@@ -95,7 +101,7 @@ final class UiComponents {
         return bind(view, text -> text.setTextColor(muted ? colors.muted() : colors.text()));
     }
 
-    LinearLayout section(String label, boolean inputPanel) {
+    LinearLayout section(String label) {
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
         TextView heading = text(label, 18f, false);
@@ -107,10 +113,7 @@ final class UiComponents {
         card.addView(heading, headingParams);
         return bind(card, section -> {
             int stroke = theme == UiTheme.MATERIAL_3 ? 0 : colors.outline();
-            section.setBackground(inputPanel && theme == UiTheme.ORIGIN_OS
-                    ? gradient(colors.surface(), mix(colors.surface(), colors.container(), 0.5f),
-                            theme.cardRadius, stroke, 1)
-                    : shape(colors.surface(), theme.cardRadius, stroke, 1));
+            section.setBackground(shape(colors.surface(), theme.cardRadius, stroke, 1));
             int padding = dp(theme.cardPadding);
             section.setPaddingRelative(padding, padding, padding, padding);
         });
@@ -136,44 +139,98 @@ final class UiComponents {
     }
 
     private void styleButton(Button button, Action action) {
+        boolean couiRow = action == Action.MENU && theme == UiTheme.COLOR_OS;
+        boolean selectable = action == Action.SEGMENT || action == Action.NAVIGATION;
         int fill = switch (action) {
             case PRIMARY -> colors.primary();
             case SECONDARY -> colors.container();
-            case TEXT, DESTRUCTIVE -> Color.TRANSPARENT;
-            case TOOLBAR, SEGMENT, MENU -> colors.surface();
+            case TEXT, DESTRUCTIVE, NAVIGATION -> Color.TRANSPARENT;
+            case TOOLBAR, SEGMENT -> colors.surface();
+            case MENU -> couiRow ? Color.TRANSPARENT : colors.surface();
         };
         int foreground = switch (action) {
             case PRIMARY -> colors.onPrimary();
             case SECONDARY -> colors.onContainer();
             case TEXT -> colors.primary();
             case DESTRUCTIVE -> dark ? 0xFFFFB4AB : 0xFF9E271D;
-            case TOOLBAR, SEGMENT, MENU -> colors.text();
+            case TOOLBAR, SEGMENT -> colors.text();
+            case NAVIGATION -> colors.muted();
+            case MENU -> couiRow ? colors.muted() : colors.text();
         };
         int radius = theme.controlRadius;
-        int border = action == Action.SEGMENT || action == Action.MENU ? colors.outline() : 0;
+        int border = action == Action.SEGMENT || (action == Action.MENU && !couiRow)
+                ? colors.outline() : 0;
         int focus = action == Action.PRIMARY ? colors.onPrimary() : colors.primary();
         StateListDrawable states = new StateListDrawable();
         states.addState(DISABLED, shape(colors.background(), radius, 0, 0));
-        if (action == Action.SEGMENT) {
+        if (selectable) {
             states.addState(FOCUSED_SELECTED, shape(colors.container(), radius, focus, 2));
         }
         states.addState(FOCUSED, shape(fill, radius, focus, 2));
-        if (action == Action.SEGMENT) {
-            states.addState(SELECTED, shape(colors.container(), radius, colors.primary(), 1));
+        if (selectable) {
+            states.addState(SELECTED, shape(colors.container(), radius,
+                    action == Action.SEGMENT ? colors.primary() : 0, 1));
         }
         states.addState(NORMAL, action == Action.TOOLBAR
                 ? toolbarSurface() : shape(fill, radius, border, 1));
         button.setBackground(new RippleDrawable(ripple(foreground), states,
                 shape(Color.WHITE, radius, 0, 0)));
         button.setTextColor(new ColorStateList(new int[][]{DISABLED, SELECTED, NORMAL},
-                new int[]{colors.muted(), action == Action.SEGMENT
+                new int[]{colors.muted(), selectable
                         ? colors.onContainer() : foreground, foreground}));
         button.setPaddingRelative(dp(12), dp(8), dp(12), dp(8));
         if (action == Action.MENU) {
-            Drawable arrow = context.getDrawable(R.drawable.ic_expand_more).mutate();
+            int icon = couiRow ? R.drawable.ic_chevron_end : R.drawable.ic_expand_more;
+            Drawable arrow = context.getDrawable(icon).mutate();
             arrow.setTint(colors.muted());
             button.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, arrow, null);
         }
+    }
+
+    void navigationIcon(Button button, int icon) {
+        Drawable drawable = context.getDrawable(icon).mutate();
+        drawable.setTintList(new ColorStateList(new int[][]{SELECTED, NORMAL},
+                new int[]{colors.onContainer(), colors.muted()}));
+        button.setCompoundDrawablesRelativeWithIntrinsicBounds(null, drawable, null, null);
+        button.setCompoundDrawablePadding(dp(4));
+    }
+
+    void divider(LinearLayout group) {
+        if (group.getChildCount() <= 1) return;
+        View line = new View(context);
+        line.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        group.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+        bind(line, divider -> {
+            divider.setVisibility(theme == UiTheme.COLOR_OS ? View.VISIBLE : View.GONE);
+            divider.setBackgroundColor(colors.outline());
+        });
+    }
+
+    void fieldLayout(LinearLayout row, TextView label, View field) {
+        bind(row, group -> {
+            Configuration configuration = context.getResources().getConfiguration();
+            boolean inline = theme == UiTheme.COLOR_OS && configuration.screenWidthDp >= 350
+                    && configuration.fontScale <= 1.35f;
+            group.setOrientation(inline ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+            group.setGravity(Gravity.CENTER_VERTICAL);
+            if (inline) {
+                label.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                LinearLayout.LayoutParams value = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f);
+                value.setMarginStart(dp(8));
+                field.setLayoutParams(value);
+            } else {
+                label.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
+                LinearLayout.LayoutParams value = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                value.topMargin = dp(4);
+                field.setLayoutParams(value);
+            }
+            if (field instanceof Button button) {
+                button.setGravity((inline ? Gravity.END : Gravity.START) | Gravity.CENTER_VERTICAL);
+            }
+        });
     }
 
     void input(EditText input) {
@@ -201,6 +258,7 @@ final class UiComponents {
         control.setSwitchPadding(dp(12));
         bind(control, view -> {
             view.setTextColor(colors.text());
+            view.setSwitchMinWidth(dp(theme == UiTheme.COLOR_OS ? 42 : 52));
             view.setThumbTintList(checkedColors(colors.primary(), colors.muted()));
             view.setTrackTintList(checkedColors(colors.primary(), colors.muted()));
             StateListDrawable focus = new StateListDrawable();
@@ -213,9 +271,26 @@ final class UiComponents {
 
     void slider(SeekBar view) {
         view.setMinimumHeight(dp(48));
-        progress(view);
         bind(view, slider -> {
-            slider.setThumbTintList(ColorStateList.valueOf(colors.primary()));
+            int trackHeight = theme == UiTheme.COLOR_OS ? 4 : 8;
+            GradientDrawable inactive = shape(mix(colors.outline(), colors.muted(), 0.21f),
+                    trackHeight, 0, 0);
+            GradientDrawable active = shape(colors.primary(), trackHeight, 0, 0);
+            LayerDrawable layers = new LayerDrawable(new Drawable[]{inactive,
+                    new ClipDrawable(active, Gravity.START, ClipDrawable.HORIZONTAL)});
+            layers.setId(0, android.R.id.background);
+            layers.setId(1, android.R.id.progress);
+            for (int i = 0; i < layers.getNumberOfLayers(); i++) {
+                layers.setLayerHeight(i, dp(trackHeight));
+                layers.setLayerGravity(i, Gravity.FILL_HORIZONTAL | Gravity.CENTER_VERTICAL);
+            }
+            slider.setProgressDrawable(layers);
+            int thumbSize = theme == UiTheme.COLOR_OS ? 16 : 20;
+            GradientDrawable thumb = shape(colors.primary(), thumbSize, 0, 0);
+            thumb.setSize(dp(thumbSize), dp(thumbSize));
+            slider.setThumb(thumb);
+            slider.setThumbTintList(null);
+            slider.setPaddingRelative(dp(12), 0, dp(12), 0);
             slider.setBackgroundTintList(ColorStateList.valueOf(colors.primary()));
         });
     }
@@ -257,7 +332,7 @@ final class UiComponents {
         }
     }
 
-    void choose(String title, String[] labels, int selected, UiTheme[] swatches, IntConsumer onSelect) {
+    void choose(String title, String[] labels, int selected, IntConsumer onSelect) {
         AlertDialog.Builder builder = alert(title);
         ArrayAdapter<String> adapter = new ArrayAdapter<>(
                 builder.getContext(), android.R.layout.simple_list_item_single_choice, labels) {
@@ -271,12 +346,6 @@ final class UiComponents {
                     option.setPaddingRelative(dp(20), dp(8), dp(20), dp(8));
                     option.setLayoutParams(new AbsListView.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-                }
-                if (swatches != null) {
-                    Drawable swatch = shape(swatches[position].palette(dark).primary(), 8, 0, 0);
-                    swatch.setBounds(0, 0, dp(16), dp(16));
-                    option.setCompoundDrawablePadding(dp(12));
-                    option.setCompoundDrawablesRelative(swatch, null, null, null);
                 }
                 return option;
             }
@@ -330,6 +399,7 @@ final class UiComponents {
                 Math.round(Color.green(first) + (Color.green(second) - Color.green(first)) * weight),
                 Math.round(Color.blue(first) + (Color.blue(second) - Color.blue(first)) * weight));
     }
+
 
     private static void markHeading(View view) {
         if (Build.VERSION.SDK_INT >= 28) view.setAccessibilityHeading(true);

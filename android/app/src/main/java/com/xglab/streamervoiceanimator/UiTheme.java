@@ -1,7 +1,7 @@
 package com.xglab.streamervoiceanimator;
 
 enum UiTheme {
-    COLOR_OS("oppo-coui", "OPPO ColorOS / COUI", 32, 650, 16, 18, 16, 12,
+    COLOR_OS("oppo-coui", "OPPO COUI", 32, 650, 16, 18, 16, 12,
             new Palette(0xFFF2F5F5, 0xFFFFFFFF, 0xFF162526, 0xFF485D5E,
                     0xFF006B62, 0xFFFFFFFF, 0xFFCCEEE8, 0xFF06463F, 0xFFD4DFDD),
             new Palette(0xFF101718, 0xFF1B2627, 0xFFEBF5F3, 0xFFB7C9C6,
@@ -21,7 +21,7 @@ enum UiTheme {
                     0xFFA03820, 0xFFFFFFFF, 0xFFF9DFD3, 0xFF752714, 0xFFE4D9CF),
             new Palette(0xFF1A1613, 0xFF2A231E, 0xFFFFF2E8, 0xFFD4C1B4,
                     0xFFFFAF98, 0xFF4F1C0E, 0xFF55332B, 0xFFFFE3D7, 0xFF5B483E)),
-    MATERIAL_3("material-3", "Material 3", 32, 600, 999, 20, 16, 12,
+    MATERIAL_3("material-3", "Google Material 3", 32, 600, 999, 20, 16, 12,
             new Palette(0xFFF8F6FC, 0xFFF0ECF8, 0xFF231F31, 0xFF5C556A,
                     0xFF5B4597, 0xFFFFFFFF, 0xFFE9DEFF, 0xFF322360, 0xFFDBD2E7),
             new Palette(0xFF171421, 0xFF262232, 0xFFF4ECFF, 0xFFCFC4DF,
@@ -64,10 +64,7 @@ enum UiTheme {
     }
 
     static UiTheme fromId(String id) {
-        for (UiTheme theme : values()) {
-            if (theme.id.equals(id)) return theme;
-        }
-        return DEFAULT;
+        return COLOR_OS.id.equals(id) ? COLOR_OS : DEFAULT;
     }
 
     record Palette(int background, int surface, int text, int muted, int primary,
