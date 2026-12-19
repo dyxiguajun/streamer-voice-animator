@@ -170,6 +170,21 @@ test('live captions preserve recognizer punctuation and retire old complete clau
   assert.equal(formatCaptionForDisplay('最终字幕', { final: true }).endsWith('。'), true);
 });
 
+test('caption window drops only a word cut in the middle', () => {
+  const sentence = 'Never share the answer before the four members of the team have finished voting.';
+  assert.equal(sentence.length, 80);
+  assert.equal(formatCaptionForDisplay(`First round. ${sentence}`, { final: true }), sentence);
+  assert.equal(recentCaptionWindow('Always answer now', 10), 'answer now');
+  assert.equal(recentCaptionWindow('Always answer now', 9), 'now');
+});
+
+test('caption window preserves and counts spaces between retained clauses', () => {
+  const intro = 'Good morning everyone welcome to the show and thank you for tuning in today.';
+  assert.equal(formatCaptionForDisplay(`${intro} Hello there. Next line!`), 'Hello there.\nNext line!');
+  assert.equal(recentCaptionWindow('Earlier. Hello. World.', 13), 'Hello. World.');
+  assert.equal(recentCaptionWindow('Earlier. Hello. World.', 12), 'World.');
+});
+
 test('sentence correction accepts related rewrites and rejects unrelated hallucinations', () => {
   assert.equal(shouldAcceptTranscriptCorrection('今天我们测试中文识别', '今天我们来测试中文识别'), true);
   assert.equal(shouldAcceptTranscriptCorrection('hello everyone welcome back', 'hello everyone, welcome back'), true);
