@@ -192,22 +192,22 @@ export function latestCaptionSentence(value, maximumLength = 260) {
 export function recentCaptionWindow(value, maximumLength = 80) {
   const text = String(value || '').replace(/\s+/gu, ' ').trim();
   if (!text || text.length <= maximumLength) return text;
-  const clauses = text.match(/[^，,。.!！？?；;：:]+[，,。.!！？?；;：:]*/gu) || [text];
+  const clauses = text.match(/[^，,。.!！？?；;：:]+[，,。.!！？?；;：:]*\s*/gu) || [text];
   const kept = [];
   let length = 0;
   for (let index = clauses.length - 1; index >= 0; index -= 1) {
-    const clause = clauses[index].trim();
-    if (!clause) continue;
+    const clause = clauses[index];
     if (kept.length && length + clause.length > maximumLength) break;
     kept.unshift(clause);
     length += clause.length;
   }
-  let result = kept.join('');
-  if (result.length > maximumLength) result = result.slice(-maximumLength);
-  if (/^[a-z0-9]/iu.test(result) && result.length === maximumLength) {
-    result = result.replace(/^[^\s，,。.!！？?；;：:]+\s*/u, '');
+  const result = kept.join('');
+  if (result.length <= maximumLength) return result;
+  const tail = result.slice(-maximumLength);
+  if (/[a-z0-9]/iu.test(result.at(-maximumLength - 1)) && /^[a-z0-9]/iu.test(tail)) {
+    return tail.replace(/^\S+\s+/u, '');
   }
-  return result || text.slice(-maximumLength);
+  return tail.trimStart();
 }
 
 export function inputGainLinear(decibels) {
