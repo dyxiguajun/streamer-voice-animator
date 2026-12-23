@@ -15,5 +15,5 @@ All other files and subdirectories under `input/` are ignored by Git. This
 keeps archived or categorized character sets out of the public repository.
 
 The bundled example artwork is copyright XG_LarryChancen and is not granted
-under the MIT source-code license. You are responsible for having permission
+under the [MITNC-1.0 source-code license](../LICENSE). You are responsible for having permission
 to use and distribute replacement artwork.

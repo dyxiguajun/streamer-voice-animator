@@ -46,4 +46,4 @@ pnpm start
 
 用 `pnpm test` 运行桌面测试。构建安装包前请准备自己的[应用图标](build/README.md)。在 macOS 上可以运行 `pnpm run build`，也可以从 Finder 打开[完整构建脚本](build-tools/README.md)。Android 签名配置见[构建说明](android/README.md#构建与签名)。
 
-源代码采用 [MIT](LICENSE)。示例角色图片保留作者版权，使用范围见[素材许可](ASSET_LICENSE.md)。提交问题或改动前可查看[贡献指南](CONTRIBUTING.md)和[安全说明](SECURITY.md)。
+项目自有源代码采用 [MIT + NO CLAUDE (MITNC-1.0)](LICENSE)。示例角色图片保留作者版权，使用范围见[素材许可](ASSET_LICENSE.md)。提交问题或改动前可查看[贡献指南](CONTRIBUTING.md)和[安全说明](SECURITY.md)。
