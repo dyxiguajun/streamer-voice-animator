@@ -9,5 +9,6 @@ Thanks for helping improve Streamer Voice Animator.
 4. Explain the user-visible behavior and list the platforms you tested.
 
 By contributing code, you agree that your contribution is licensed under the
-MIT License. Do not contribute artwork or other assets unless you have the
+[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE).
+Do not contribute artwork or other assets unless you have the
 right to publish them under a clearly stated license.

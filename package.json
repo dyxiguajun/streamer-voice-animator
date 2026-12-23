@@ -4,7 +4,7 @@
   "description": "A lightweight microphone-reactive PNG avatar for macOS, Windows, and Android.",
   "main": "src/main.cjs",
   "author": "XG_LarryChancen",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "private": true,
   "homepage": "https://github.com/dyxiguajun/streamer-voice-animator#readme",
   "repository": {
@@ -38,6 +38,8 @@
     "files": [
       "src/**/*",
       "input/**/*",
+      "LICENSE",
+      "ASSET_LICENSE.md",
       "Sensitive-Vocabulary.txt",
       "package.json"
     ],
