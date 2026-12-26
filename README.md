@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="input/Eye-o-Mouth-c.PNG" alt="仓库自带的 PNG 示例角色" width="132">
+  <img src="input/Eye-o-Mouth-c.PNG" alt="仓库自带的 PNG 示例角色" width="88">
 </p>
 
 <h1 align="center">Streamer Voice Animator</h1>
@@ -11,6 +11,11 @@
   <a href="input/README.md">更换角色</a> ·
   <a href="android/README.md">Android</a> ·
   <a href="build-tools/README.md">打包</a>
+</p>
+
+<p align="center">
+  <img src="docs/images/desktop-settings.png" alt="形象设置：左侧调整思考云气泡的颜色、字号与位置，右侧预览示例角色和气泡" width="760">
+  <br><sub>桌面版设置页的浏览器预览。麦克风已关闭，气泡只显示形状。</sub>
 </p>
 
 直播或录屏时，可以把角色窗口置顶，选透明背景。角色由四张透明 PNG 组成，分别对应睁眼、闭眼与张嘴、闭嘴的组合。仓库自带一组示例，启动后就能试。
@@ -37,10 +42,6 @@ pnpm start
 | 让角色在说话时动起来 | 角色设置里可调讲话震动、眨眼、镜像和阴影。 |
 | 在角色旁放中英字幕 | 桌面版首次准备字幕时下载模型，下载完成后在本机识别。气泡可改形状、字体和位置。 |
 | 让手机切到别的应用时仍显示角色 | 给 Android 版授予悬浮窗权限，切换应用后角色会显示在透明悬浮窗里。字幕优先使用系统语音服务，系统不支持时可回退到内置中英离线模型。 |
-
-<p align="center">
-  <img src="docs/images/desktop-settings.png" alt="桌面版形象设置，右侧显示角色和气泡预览" width="650">
-</p>
 
 [桌面操作与音频说明](docs/desktop.md)收录了系统声音、透明窗口和气泡的具体操作。
 
