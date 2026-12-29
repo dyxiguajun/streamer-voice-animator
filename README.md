@@ -7,10 +7,18 @@
 <p align="center">让 PNG 角色跟着你的声音开口，把字幕放在旁边的漫画气泡里。</p>
 
 <p align="center">
+  <a href="src/main.cjs"><img src="https://img.shields.io/badge/Electron-254E62?style=flat&amp;logo=electron&amp;logoColor=white" alt="Electron"></a>
+  <a href="src/audio-capture-worklet.js"><img src="https://img.shields.io/badge/Web%20Audio-6A438D?style=flat" alt="Web Audio"></a>
+  <a href="src/renderer.mjs"><img src="https://img.shields.io/badge/JavaScript-364154?style=flat&amp;logo=javascript&amp;logoColor=white" alt="JavaScript"></a>
+  <a href="android/README.md"><img src="https://img.shields.io/badge/Android-157555?style=flat&amp;logo=android&amp;logoColor=white" alt="Android"></a>
+</p>
+
+<p align="center">
   <a href="#启动桌面版">启动桌面版</a> ·
   <a href="input/README.md">更换角色</a> ·
   <a href="android/README.md">Android</a> ·
-  <a href="build-tools/README.md">打包</a>
+  <a href="build-tools/README.md">打包</a> ·
+  <a href="#技术栈与源码">技术栈与源码</a>
 </p>
 
 <p align="center">
@@ -44,6 +52,14 @@ pnpm start
 | 让手机切到别的应用时仍显示角色 | 给 Android 版授予悬浮窗权限，切换应用后角色会显示在透明悬浮窗里。字幕优先使用系统语音服务，系统不支持时可回退到内置中英离线模型。 |
 
 [桌面操作与音频说明](docs/desktop.md)收录了系统声音、透明窗口和气泡的具体操作。
+
+## 技术栈与源码
+
+| 功能 | 实现 |
+| --- | --- |
+| 桌面窗口 | [Electron 主进程](src/main.cjs) 管理窗口，[渲染端](src/renderer.mjs) 显示角色和气泡。 |
+| 声音与字幕 | [Web Audio 采集](src/audio-capture-worklet.js) 提供语音数据，[显示逻辑](src/logic.mjs) 决定口型和字幕样式。 |
+| 移动端 | [Android 工程](android/README.md) 有独立的麦克风、字幕与悬浮窗配置。 |
 
 ## 构建与许可
 
