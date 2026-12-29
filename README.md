@@ -49,7 +49,7 @@ pnpm start
 | --- | --- |
 | 让角色在说话时动起来 | 角色设置里可调讲话震动、眨眼、镜像和阴影。 |
 | 在角色旁放中英字幕 | 桌面版首次准备字幕时下载模型，下载完成后在本机识别。气泡可改形状、字体和位置。 |
-| 让手机切到别的应用时仍显示角色 | 给 Android 版授予悬浮窗权限，切换应用后角色会显示在透明悬浮窗里。字幕优先使用系统语音服务，系统不支持时可回退到内置中英离线模型。 |
+| 让手机切到别的应用时仍显示角色 | 给 Android 版授予悬浮窗权限，切换应用后角色会显示在透明悬浮窗里。Android 字幕优先使用系统语音服务，可能联网。若系统服务不可用，应用会尝试使用 APK 中打包的中英离线模型。 |
 
 [桌面操作与音频说明](docs/desktop.md)收录了系统声音、透明窗口和气泡的具体操作。
 
@@ -63,6 +63,6 @@ pnpm start
 
 ## 构建与许可
 
-用 `pnpm test` 运行桌面测试。打包前请准备自己的[应用图标](build/README.md)。仅打包桌面版可用 `pnpm run build:mac` 或 `pnpm run build:win`，产物在 `.build-artifacts/`。macOS 上的 `pnpm run build` 和 Finder 中的[完整构建脚本](build-tools/README.md)还会生成 APK，需先配置 [Android 签名](android/README.md#构建与签名)。
+用 `pnpm test` 运行桌面测试。打包前请准备自己的[应用图标](build/README.md)。仅打包桌面版可用 `pnpm run build:mac` 或 `pnpm run build:win`，产物在 `.build-artifacts/`。macOS 上的 `pnpm run build` 和 Finder 中的[完整构建脚本](build-tools/README.md)还会生成 APK，需先配置 [Android 签名](android/README.md#构建与签名)。仓库未附带离线模型权重。[Android 构建脚本](build-tools/构建Android.command)会准备模型和运行库，直接运行 Gradle 需要另外提供这些文件。
 
 项目自有源代码采用 [MIT + NO CLAUDE (MITNC-1.0)](LICENSE)。示例角色图片保留作者版权，使用范围见[素材许可](ASSET_LICENSE.md)。提交问题或改动前可查看[贡献指南](CONTRIBUTING.md)和[安全说明](SECURITY.md)。
