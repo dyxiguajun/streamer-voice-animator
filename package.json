@@ -32,6 +32,7 @@
     "appId": "com.streamervoice.animator",
     "productName": "Streamer Voice Animator",
     "asar": true,
+    "compression": "maximum",
     "directories": {
       "output": ".build-artifacts"
     },

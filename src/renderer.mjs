@@ -1,5 +1,6 @@
 import {
   DEFAULT_SETTINGS,
+  downsampleAudio,
   avatarFilename,
   filterSensitiveWords,
   finalizeTranscript,
@@ -963,20 +964,6 @@ function disposeCaptionWorkers() {
   setCaptionBubbleVisible(false);
 }
 
-function downsampleAudio(input, inputRate, outputRate = 16000) {
-  if (inputRate === outputRate) return input;
-  const ratio = inputRate / outputRate;
-  const output = new Float32Array(Math.floor(input.length / ratio));
-  for (let outputIndex = 0; outputIndex < output.length; outputIndex += 1) {
-    const start = Math.floor(outputIndex * ratio);
-    const end = Math.max(start + 1, Math.floor((outputIndex + 1) * ratio));
-    let sum = 0;
-    for (let inputIndex = start; inputIndex < end && inputIndex < input.length; inputIndex += 1) sum += input[inputIndex];
-    output[outputIndex] = sum / Math.max(1, end - start);
-  }
-  return output;
-}
-
 function setupCaptionCapture() {
   if (!draft.bubbleEnabled || !audioContext || !audioSource || captionCaptureNode) return Promise.resolve();
   if (captionCaptureSetupPromise) return captionCaptureSetupPromise;
@@ -1003,7 +990,7 @@ function setupCaptionCapture() {
         if (!capture) {
           const includePreRoll = captionSkipPreRollForUtterance !== captionUtteranceId;
           capture = {
-            chunks: includePreRoll ? captionPreRollChunks.map((item) => item.slice()) : [],
+            chunks: includePreRoll ? captionPreRollChunks.slice() : [],
             sampleCount: includePreRoll ? captionPreRollSampleCount : 0,
             sampleRate: audioContext.sampleRate
           };
@@ -1018,7 +1005,7 @@ function setupCaptionCapture() {
           }
           if (!includePreRoll) captionSkipPreRollForUtterance = 0;
         }
-        capture.chunks.push(chunk.slice());
+        capture.chunks.push(chunk);
         capture.sampleCount += chunk.length;
         const maximumSamples = capture.sampleRate * 8;
         while (capture.sampleCount > maximumSamples && capture.chunks.length > 1) {
@@ -1039,7 +1026,7 @@ function setupCaptionCapture() {
           utteranceId: captionUtteranceId
         }, [streamingAudio.buffer]);
       }
-      captionPreRollChunks.push(chunk.slice());
+      captionPreRollChunks.push(chunk);
       captionPreRollSampleCount += chunk.length;
       // Keep enough audio before the level gate opens to preserve quiet initial
       // consonants and short English words such as “hi”.

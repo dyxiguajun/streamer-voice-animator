@@ -46,6 +46,21 @@ export const DEFAULT_SETTINGS = Object.freeze({
   bubbleAnimationDuration: 0.72
 });
 
+export function downsampleAudio(input, inputRate, outputRate = 16000) {
+  // The worker takes ownership of the result. Keep buffered input usable at 16 kHz.
+  if (inputRate === outputRate) return input.slice();
+  const ratio = inputRate / outputRate;
+  const output = new Float32Array(Math.floor(input.length / ratio));
+  for (let outputIndex = 0; outputIndex < output.length; outputIndex += 1) {
+    const start = Math.floor(outputIndex * ratio);
+    const end = Math.max(start + 1, Math.floor((outputIndex + 1) * ratio));
+    let sum = 0;
+    for (let inputIndex = start; inputIndex < end && inputIndex < input.length; inputIndex += 1) sum += input[inputIndex];
+    output[outputIndex] = sum / Math.max(1, end - start);
+  }
+  return output;
+}
+
 export function clamp(value, minimum, maximum) {
   return Math.min(maximum, Math.max(minimum, value));
 }
