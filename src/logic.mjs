@@ -316,10 +316,14 @@ export function createSensitiveWordFilter(vocabulary = [], replacement = '【文
       replacement
     };
   }).filter((item) => item.word);
+  const isLatinWord = word => /^[a-z0-9_]+$/iu.test(word);
+  // A shorter whole-word token cannot match inside a longer word. Keep
+  // both rules in that case so the longer explicit entry remains effective.
   const rules = mappedRules.filter((candidate) => !mappedRules.some((other) =>
     other !== candidate
     && other.replacement === candidate.replacement
     && other.word.length < candidate.word.length
+    && !isLatinWord(other.word)
     && candidate.word.toLocaleLowerCase().includes(other.word.toLocaleLowerCase())))
     .sort((left, right) => right.word.length - left.word.length);
   const seen = new Set();
@@ -330,8 +334,7 @@ export function createSensitiveWordFilter(vocabulary = [], replacement = '【文
     if (seen.has(identity)) continue;
     seen.add(identity);
     const escaped = word.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-    const isLatinWord = /^[a-z0-9_]+$/iu.test(word);
-    const expression = isLatinWord
+    const expression = isLatinWord(word)
       ? new RegExp(`(?<![a-z0-9_])${escaped}(?![a-z0-9_])`, 'giu')
       : new RegExp(escaped, 'giu');
     compiled.push({ expression, replacement: rule.replacement });

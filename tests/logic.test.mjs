@@ -279,3 +279,9 @@ test('compiled caption filters preserve rule order and do not retain match posit
   assert.equal(createSensitiveWordFilter(rules)('word'), 'edited');
   assert.equal(createSensitiveWordFilter(['test'], 'changed')('test'), 'changed');
 });
+
+test('a shorter Latin token cannot suppress a separately listed longer word', () => {
+  const filter = createSensitiveWordFilter(['abc', 'abcdef'], '[filtered]');
+  assert.equal(filter('abc ABCDEF abcdefg'), '[filtered] [filtered] abcdefg');
+  assert.equal(filter('abc_2'), 'abc_2');
+});
