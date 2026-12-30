@@ -2,7 +2,7 @@ import {
   DEFAULT_SETTINGS,
   downsampleAudio,
   avatarFilename,
-  filterSensitiveWords,
+  createSensitiveWordFilter,
   finalizeTranscript,
   formatCaptionForDisplay,
   hexToRgba,
@@ -164,7 +164,7 @@ let dragCandidate = null;
 let bubbleDrag = null;
 let bubbleAnchorTimer = 0;
 let suppressAvatarClick = false;
-let sensitiveVocabulary = [];
+let filterSensitiveWords = createSensitiveWordFilter();
 
 function deepCopy(value) {
   return JSON.parse(JSON.stringify(value));
@@ -609,14 +609,12 @@ async function prepareSpeechModel() {
 function captionTextForPhase(rawText, phase) {
   const finalPhase = phase === 'final' || phase === 'correcting' || phase === 'correction';
   const clean = filterSensitiveWords(
-    normalizeTranscriptCase(sanitizeTranscript(rawText), { final: finalPhase }),
-    sensitiveVocabulary
+    normalizeTranscriptCase(sanitizeTranscript(rawText), { final: finalPhase })
   );
   const showActivity = phase === 'partial' && captionVoiceActive && captionRecognitionPending;
   if (!clean) return showActivity ? '…' : '';
   const formatted = filterSensitiveWords(
-    formatCaptionForDisplay(clean, { final: finalPhase }),
-    sensitiveVocabulary
+    formatCaptionForDisplay(clean, { final: finalPhase })
   );
   if (!formatted) return showActivity ? '…' : '';
   return showActivity ? `${formatted.replace(/…+$/gu, '')}…` : formatted.replace(/…+$/gu, '');
@@ -1708,7 +1706,7 @@ async function initialize() {
     image.src = new URL(`../input/${filename}`, import.meta.url).href;
   }
 
-  sensitiveVocabulary = await api.loadSensitiveVocabulary?.() || [];
+  filterSensitiveWords = createSensitiveWordFilter(await api.loadSensitiveVocabulary?.() || []);
   persisted = normalizeSettings(await api.loadSettings());
   draft = deepCopy(persisted);
   populateForm(draft);

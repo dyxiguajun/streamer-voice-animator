@@ -298,7 +298,12 @@ export function normalizeTranscriptCase(value, { final = false } = {}) {
 }
 
 export function filterSensitiveWords(value, vocabulary = [], replacement = '【文明用语】') {
-  let result = String(value || '');
+  return createSensitiveWordFilter(vocabulary, replacement)(value);
+}
+
+// Compile the vocabulary once when it is loaded, then reuse it for partial
+// and final captions. Sequential replacements and the original precedence matter.
+export function createSensitiveWordFilter(vocabulary = [], replacement = '【文明用语】') {
   const mappedRules = (vocabulary || []).map((item) => {
     if (item && typeof item === 'object') {
       return {
@@ -318,6 +323,7 @@ export function filterSensitiveWords(value, vocabulary = [], replacement = '【�
     && candidate.word.toLocaleLowerCase().includes(other.word.toLocaleLowerCase())))
     .sort((left, right) => right.word.length - left.word.length);
   const seen = new Set();
+  const compiled = [];
   for (const rule of rules) {
     const word = rule.word;
     const identity = word.toLocaleLowerCase();
@@ -328,9 +334,13 @@ export function filterSensitiveWords(value, vocabulary = [], replacement = '【�
     const expression = isLatinWord
       ? new RegExp(`(?<![a-z0-9_])${escaped}(?![a-z0-9_])`, 'giu')
       : new RegExp(escaped, 'giu');
-    result = result.replace(expression, rule.replacement);
+    compiled.push({ expression, replacement: rule.replacement });
   }
-  return result;
+  return (value) => {
+    let result = String(value || '');
+    for (const rule of compiled) result = result.replace(rule.expression, rule.replacement);
+    return result;
+  };
 }
 
 export function finalizeTranscript(value) {

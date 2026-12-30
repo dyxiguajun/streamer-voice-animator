@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_SETTINGS,
   avatarFilename,
+  createSensitiveWordFilter,
   filterSensitiveWords,
   finalizeTranscript,
   formatCaptionForDisplay,
@@ -258,4 +259,23 @@ test('character mirror setting is normalized independently from bubble mirror', 
   const settings = normalizeSettings({ characterMirrored: true, bubbleMirrored: false });
   assert.equal(settings.characterMirrored, true);
   assert.equal(settings.bubbleMirrored, false);
+});
+
+
+test('compiled caption filters preserve rule order and do not retain match positions', () => {
+  const rules = [
+    { word: 'ＷＯＲＤ', replacement: 'next' },
+    { word: 'word', replacement: 'ignored' },
+    { word: 'next', replacement: '[done]' },
+    { word: 'a+b', replacement: '[literal]' }
+  ];
+  const filter = createSensitiveWordFilter(rules);
+  for (let i = 0; i < 4; i++) {
+    assert.equal(filter('Word WORD wording a+b'), '[done] [done] wording [literal]');
+    assert.equal(filter(''), '');
+  }
+  rules[0].replacement = 'edited';
+  assert.equal(filter('word'), '[done]');
+  assert.equal(createSensitiveWordFilter(rules)('word'), 'edited');
+  assert.equal(createSensitiveWordFilter(['test'], 'changed')('test'), 'changed');
 });
